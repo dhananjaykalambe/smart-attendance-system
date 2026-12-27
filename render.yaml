@@ -4,7 +4,7 @@ services:
     name: smart-attendance-system
     runtime: python
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn wsgi:app
+    startCommand: gunicorn --workers 2 --threads 8 --timeout 120 wsgi:app
     envVars:
       - key: MONGO_URI
         sync: false
