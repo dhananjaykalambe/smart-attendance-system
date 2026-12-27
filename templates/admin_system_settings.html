@@ -1,216 +1,166 @@
-<!-- admin_system_settings.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>System Settings</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<!-- templates/admin_system_settings.html -->
+{% extends "base.html" %}
+{% block title %}System Settings{% endblock %}
+{% block header %}System Configuration{% endblock %}
+
+{% block extra_css %}
 <style>
-    .settings-section {
-        border-bottom: 1px solid var(--border-color);
-        padding-bottom: 20px;
-        margin-bottom: 20px;
-    }
-    .settings-section:last-child {
-        border-bottom: none;
-        margin-bottom: 0;
-    }
+    .settings-section { border-bottom: 1px solid var(--border-color); padding-bottom: 20px; margin-bottom: 20px; }
+    .settings-section:last-child { border-bottom: none; margin-bottom: 0; }
     .settings-section h3 {
-        color: var(--primary);
-        font-size: 1.1rem;
-        margin-bottom: 15px;
-        border-left: 3px solid var(--primary);
-        padding-left: 12px;
+        color: var(--primary-dark); font-size: 1.05rem; margin-bottom: 14px;
+        border-left: 3px solid var(--primary); padding-left: 12px; font-weight: 700;
     }
     .checkbox-group {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        margin: 8px 0;
+        display: flex; align-items: center; gap: 10px; margin: 8px 0;
     }
     .checkbox-group input[type="checkbox"] {
-        width: 18px;
-        height: 18px;
-        margin: 0;
-        cursor: pointer;
-        accent-color: var(--primary);
+        width: 18px; height: 18px; margin: 0; cursor: pointer;
     }
-    .checkbox-group label {
-        margin: 0;
-        cursor: pointer;
-        font-weight: normal;
-        color: var(--text-secondary);
-    }
-    .form-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 15px;
-    }
-    @media (max-width: 768px) {
-        .form-row {
-            grid-template-columns: 1fr;
-        }
-    }
+    .checkbox-group label { cursor: pointer; font-weight: 500; }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
+{% if message %}
+<div class="alert alert-success">{{ message }}</div>
+{% endif %}
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+<div class="card">
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty">Manage Faculty</a>
-        <a href="/admin/manage_students">Manage Students</a>
-        <a href="/admin/manage_sessions">Manage Sessions</a>
-        <a href="/admin/system_settings" class="active">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">All Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
+        <div class="settings-section">
+            <h3>College &amp; Header Branding</h3>
+            <div class="form-group"><label>College Name</label>
+                <input type="text" name="college_name" value="{{ settings.college_name }}" required>
+            </div>
+            <div class="form-group"><label>College Location</label>
+                <input type="text" name="college_location" value="{{ settings.college_location }}" required>
+            </div>
+            <div class="form-group"><label>Page Header Text (shown on all pages)</label>
+                <input type="text" name="college_header" value="{{ settings.college_header }}" placeholder="e.g., Smart Attendance System">
+                <small style="color: var(--text-muted); font-size: 11.5px;">This appears at the top of every page. Leave empty to use default.</small>
+            </div>
+            <div class="form-group"><label>Sidebar Footer Text (optional)</label>
+                <input type="text" name="sidebar_footer" value="{{ settings.get('sidebar_footer', '') }}" placeholder="e.g., Version 4.0">
+            </div>
+            <div class="form-group"><label>Academic Year</label>
+                <input type="text" name="academic_year" value="{{ settings.academic_year }}" required>
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <h3>Attendance Settings</h3>
+            <div class="form-row">
+                <div class="form-group"><label>Low Attendance Threshold (%)</label>
+                    <input type="number" name="attendance_threshold" value="{{ settings.attendance_threshold }}" min="0" max="100" required>
+                </div>
+                <div class="form-group"><label>Default Session Duration (minutes)</label>
+                    <input type="number" name="session_duration" value="{{ settings.session_duration_minutes }}" min="1" max="60" required>
+                </div>
+            </div>
+            <div class="form-group"><label>QR Expiry (seconds)</label>
+                <input type="number" name="qr_expiry" value="{{ settings.qr_expiry_seconds }}" min="10" max="300" required>
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <h3>Security &amp; Features</h3>
+            <div class="form-row">
+                <div class="form-group"><label>Max Login Attempts</label>
+                    <input type="number" name="max_login_attempts" value="{{ settings.max_login_attempts }}" min="1" max="10" required>
+                </div>
+                <div class="form-group"><label>Session Timeout (minutes)</label>
+                    <input type="number" name="session_timeout_minutes" value="{{ settings.session_timeout_minutes }}" min="5" max="120" required>
+                </div>
+            </div>
+
+            <div class="checkbox-group">
+                <input type="checkbox" name="enable_face_verification" id="enableFace" {% if settings.get('enable_face_verification', False) %}checked{% endif %}>
+                <label for="enableFace">Enable Face Verification on Attendance (anti-proxy)</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" name="require_face_login" id="requireFaceLogin" {% if settings.get('require_face_login', True) %}checked{% endif %}>
+                <label for="requireFaceLogin">Require Face Login (students + faculty + admin)</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" name="enable_geofencing" id="enableGeo" {% if settings.get('enable_geofencing', False) %}checked{% endif %}>
+                <label for="enableGeo">Enable Geo-fencing (classroom GPS)</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" name="enable_location_tracking" id="enableLoc" {% if settings.get('enable_location_tracking', True) %}checked{% endif %}>
+                <label for="enableLoc">Enable Location Tracking</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" name="enable_ip_tracking" id="enableIP" {% if settings.get('enable_ip_tracking', True) %}checked{% endif %}>
+                <label for="enableIP">Enable IP Tracking</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" name="green_metrics_enabled" id="enableGreen" {% if settings.get('green_metrics_enabled', True) %}checked{% endif %}>
+                <label for="enableGreen">Enable Green IT metrics</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" name="webhook_enabled" id="enableWebhook" {% if settings.get('webhook_enabled', False) %}checked{% endif %}>
+                <label for="enableWebhook">Enable ERP Webhook</label>
+            </div>
+            <div class="form-group"><label>Webhook URL</label>
+                <input type="url" name="webhook_url" value="{{ settings.get('webhook_url', '') }}" placeholder="https://your-erp.example.com/webhook">
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" name="maintenance_mode" id="maintenanceMode" {% if settings.maintenance_mode %}checked{% endif %}>
+                <label for="maintenanceMode">Enable Maintenance Mode</label>
+            </div>
+        </div>
+
+        <button type="submit" class="success" style="width:100%; padding:14px; font-size:15px;">
+            Save All Settings
+        </button>
+    </form>
 </div>
 
-<div class="main">
-    <div class="header" style="background: var(--primary); color: white;">
-        ⚙️ System Configuration
+<div class="card">
+    <h2>Subject Assignment (Faculty → Subjects)</h2>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 14px;">
+        Each faculty can only create sessions for their assigned subjects.
+        Admin can assign specific subjects per faculty.
+        <strong>SEM</strong> (Seminar) and <strong>OE</strong> (Open Elective) are available to all faculty.
+    </p>
+
+    <div class="table-container">
+        <table style="width:100%">
+            <thead>
+                <tr><th>Faculty ID</th><th>Name</th><th>Assigned Subjects</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+                {% for f in faculties %}
+                <tr>
+                    <td><strong>{{ f.faculty_id }}</strong></td>
+                    <td>{{ f.name }}</td>
+                    <td>
+                        <div class="subject-chips">
+                            {% for subj in f.get('subjects', []) %}
+                            <span class="subject-chip">{{ subj }}</span>
+                            {% endfor %}
+                            {% if not f.get('subjects') %}
+                            <span style="color: var(--text-muted); font-size: 12px;">No subjects assigned</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <a href="/admin/faculty_subjects/{{ f.faculty_id }}">
+                            <button class="btn-small" style="width:auto;">Edit Subjects</button>
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 
-    {% if message %}
-    <div class="alert alert-success">{{ message }}</div>
-    {% endif %}
-
-    <div class="card">
-        <form method="POST">
-            <!-- College Information -->
-            <div class="settings-section">
-                <h3>🏛️ College Information</h3>
-                <div class="form-group">
-                    <label>College Name:</label>
-                    <input type="text" name="college_name" value="{{ settings.college_name }}" required>
-                </div>
-                <div class="form-group">
-                    <label>College Location:</label>
-                    <input type="text" name="college_location" value="{{ settings.college_location }}" required>
-                </div>
-                <div class="form-group">
-                    <label>Header Display Text:</label>
-                    <input type="text" name="college_header" value="{{ settings.get('college_header', settings.college_name) }}">
-                    <small class="text-muted">Optional custom header</small>
-                </div>
-                <div class="form-group">
-                    <label>Academic Year:</label>
-                    <input type="text" name="academic_year" value="{{ settings.academic_year }}" required>
-                </div>
-            </div>
-            
-            <!-- Attendance Settings -->
-            <div class="settings-section">
-                <h3>📊 Attendance Settings</h3>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>Low Attendance Threshold (%):</label>
-                        <input type="number" name="attendance_threshold" value="{{ settings.attendance_threshold }}" min="0" max="100" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Default Session Duration (minutes):</label>
-                        <input type="number" name="session_duration" value="{{ settings.session_duration_minutes }}" min="1" max="60" required>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label>QR Code Expiry (seconds):</label>
-                    <input type="number" name="qr_expiry" value="{{ settings.qr_expiry_seconds }}" min="10" max="300" required>
-                    <small class="text-muted">How long QR code remains valid</small>
-                </div>
-            </div>
-            
-            <!-- Security Settings -->
-            <div class="settings-section">
-                <h3>🔒 Security Settings</h3>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>Max Login Attempts:</label>
-                        <input type="number" name="max_login_attempts" value="{{ settings.max_login_attempts }}" min="1" max="10" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Session Timeout (minutes):</label>
-                        <input type="number" name="session_timeout_minutes" value="{{ settings.session_timeout_minutes }}" min="5" max="120" required>
-                    </div>
-                </div>
-                <div class="checkbox-group">
-                    <input type="checkbox" name="enable_location_tracking" id="enableLocation" 
-                           {% if settings.get('enable_location_tracking', True) %}checked{% endif %}>
-                    <label for="enableLocation">Enable Location Tracking</label>
-                </div>
-                <div class="checkbox-group">
-                    <input type="checkbox" name="enable_ip_tracking" id="enableIP" 
-                           {% if settings.get('enable_ip_tracking', True) %}checked{% endif %}>
-                    <label for="enableIP">Enable IP Tracking</label>
-                </div>
-                <div class="checkbox-group">
-                    <input type="checkbox" name="maintenance_mode" id="maintenanceMode" 
-                           {% if settings.maintenance_mode %}checked{% endif %}>
-                    <label for="maintenanceMode">Enable Maintenance Mode</label>
-                </div>
-            </div>
-            
-            <button type="submit" class="success" style="width: 100%; padding: 14px; font-size: 16px;">💾 Save All Settings</button>
-        </form>
+    <div class="alert alert-info" style="margin-top: 14px;">
+        <strong>Common subjects:</strong> <span class="subject-chip common">SEM</span>
+        <span class="subject-chip common">OE-2</span> — available to all faculty automatically.
     </div>
 </div>
-
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+{% endblock %}

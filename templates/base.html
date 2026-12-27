@@ -1,21 +1,18 @@
-<!-- base.html -->
+<!-- templates/base.html -->
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
     <title>{% block title %}Smart Attendance System{% endblock %}</title>
-    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     {% block extra_css %}{% endblock %}
 </head>
 <body>
 
-<button class="menu-toggle" onclick="toggleSidebar()">
+<button class="menu-toggle" onclick="toggleSidebar()" aria-label="Menu">
     <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
+        <span></span><span></span><span></span>
     </div>
 </button>
 
@@ -26,7 +23,7 @@
         <h2>Smart Attendance</h2>
         <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
     </div>
-    
+
     {% if session.role == 'faculty' %}
     <div class="sidebar-section">
         <div class="sidebar-section-title">MAIN MENU</div>
@@ -42,7 +39,23 @@
         <a href="/admin/manage_faculty" {% if request.path == '/admin/manage_faculty' %}class="active"{% endif %}>Manage Faculty</a>
         <a href="/admin/manage_students" {% if request.path == '/admin/manage_students' %}class="active"{% endif %}>Manage Students</a>
         <a href="/admin/manage_sessions" {% if request.path == '/admin/manage_sessions' %}class="active"{% endif %}>Manage Sessions</a>
+    </div>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section">
+        <div class="sidebar-section-title">SDG TOOLS</div>
+        <a href="/admin/risk" {% if request.path == '/admin/risk' %}class="active"{% endif %}>Risk Prediction</a>
+        <a href="/admin/wellbeing" {% if request.path == '/admin/wellbeing' %}class="active"{% endif %}>Wellbeing</a>
+        <a href="/admin/gender_safe" {% if request.path == '/admin/gender_safe' %}class="active"{% endif %}>Gender-Safe</a>
+        <a href="/admin/green" {% if request.path == '/admin/green' %}class="active"{% endif %}>Green IT</a>
+        <a href="/admin/audit_chain" {% if request.path == '/admin/audit_chain' %}class="active"{% endif %}>Audit Chain</a>
+        <a href="/admin/face_enroll" {% if request.path == '/admin/face_enroll' %}class="active"{% endif %}>Face Enrollment</a>
+        <a href="/admin/geofence" {% if request.path == '/admin/geofence' %}class="active"{% endif %}>Geo-fencing</a>
+    </div>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section">
+        <div class="sidebar-section-title">SETTINGS</div>
         <a href="/admin/system_settings" {% if request.path == '/admin/system_settings' %}class="active"{% endif %}>System Settings</a>
+        <a href="/admin/webhook" {% if request.path == '/admin/webhook' %}class="active"{% endif %}>Webhooks</a>
         <a href="/admin/change_password" {% if request.path == '/admin/change_password' %}class="active"{% endif %}>Change Password</a>
     </div>
     {% elif session.role == 'student' %}
@@ -51,6 +64,12 @@
         <a href="/student_dashboard" {% if request.path == '/student_dashboard' %}class="active"{% endif %}>Dashboard</a>
         <a href="/scan" {% if request.path == '/scan' %}class="active"{% endif %}>Scan QR</a>
     </div>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section">
+        <div class="sidebar-section-title">WELLBEING</div>
+        <a href="/wellbeing" {% if request.path == '/wellbeing' %}class="active"{% endif %}>My Wellbeing</a>
+        <a href="/gender_safe" {% if request.path == '/gender_safe' %}class="active"{% endif %}>Report an Issue</a>
+    </div>
     {% else %}
     <div class="sidebar-section">
         <div class="sidebar-section-title">MAIN MENU</div>
@@ -58,16 +77,15 @@
         <a href="/login" {% if request.path == '/login' %}class="active"{% endif %}>Login</a>
     </div>
     {% endif %}
-    
+
     <div class="sidebar-divider"></div>
-    
     <div class="sidebar-section">
         <div class="sidebar-section-title">GENERAL</div>
         <a href="/attendance" {% if request.path == '/attendance' %}class="active"{% endif %}>Attendance</a>
         <a href="/subject_details" {% if request.path == '/subject_details' %}class="active"{% endif %}>Subjects</a>
         <a href="/about" {% if request.path == '/about' %}class="active"{% endif %}>About</a>
     </div>
-    
+
     {% if session.user_id %}
     <div class="sidebar-divider"></div>
     <div class="sidebar-section">
@@ -75,18 +93,19 @@
         <a href="/logout">Logout</a>
     </div>
     {% endif %}
-    
-    <!-- Sidebar Footer -->
+
     <div class="sidebar-footer">
-        <p>Version {{ app_version }} &bull; {{ current_year }}</p>
+        <p>v{{ app_version }} &bull; {{ current_year }}</p>
     </div>
 </div>
 
 <div class="main">
     <div class="header">
-        {{ college_header if college_header else 'Smart Attendance System v3.0' }}
+        {% block header %}
+        {{ college_header if college_header else 'Smart Attendance System v4.1' }}
+        {% endblock %}
     </div>
-    
+
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             {% for category, message in messages %}
@@ -96,9 +115,11 @@
             {% endfor %}
         {% endif %}
     {% endwith %}
-    
+
     {% block content %}{% endblock %}
 </div>
+
+<div class="offline-banner" id="offlineBanner">You are offline. Some features may not work.</div>
 
 <script>
     function toggleSidebar() {
@@ -111,7 +132,6 @@
             if (menuBtn) menuBtn.classList.toggle('open');
         }
     }
-    
     function closeSidebar() {
         const sidebar = document.getElementById('sidebar');
         const overlay = document.getElementById('sidebarOverlay');
@@ -122,22 +142,20 @@
             if (menuBtn) menuBtn.classList.remove('open');
         }
     }
-    
     document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { 
-            if (window.innerWidth <= 768) closeSidebar(); 
-        });
+        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
     });
-    
-    document.addEventListener('keydown', (e) => { 
-        if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); 
-    });
-    
-    window.addEventListener('resize', () => { 
-        if (window.innerWidth > 768) closeSidebar(); 
-    });
-</script>
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
 
+    function updateOfflineStatus() {
+        const banner = document.getElementById('offlineBanner');
+        if (banner) banner.classList.toggle('show', !navigator.onLine);
+    }
+    window.addEventListener('online', updateOfflineStatus);
+    window.addEventListener('offline', updateOfflineStatus);
+    updateOfflineStatus();
+</script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

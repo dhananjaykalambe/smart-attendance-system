@@ -1,0 +1,85 @@
+<!-- templates/gender_safe.html -->
+{% extends "base.html" %}
+{% block title %}Gender-Safe{% endblock %}
+{% block header %}⚖️ Safe Campus & Anonymous Reporting{% endblock %}
+
+{% block content %}
+
+{% if admin_view %}
+<div class="card">
+    <h2>📊 Participation Parity Dashboard</h2>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 15px;">
+        Aggregate-only data. Individual students are never exposed.
+    </p>
+    <div class="parity-grid">
+        {% for g, info in parity.by_gender.items() %}
+        <div class="parity-card">
+            <div class="parity-label">{{ g }}</div>
+            <div class="parity-count">{{ info.count }}</div>
+            <div class="parity-pct">{{ info.avg_attendance_pct }}% avg attendance</div>
+        </div>
+        {% endfor %}
+    </div>
+    <p style="text-align:center; font-size:12px; color: var(--text-muted); margin-top: 12px;">
+        Total students: {{ parity.total_students }} • Total sessions: {{ parity.session_count }}
+    </p>
+</div>
+
+<div class="card">
+    <h2>🛡️ Anonymous Reports</h2>
+    {% for r in reports %}
+    <div class="report-card status-{{ r.status }}">
+        <div class="report-header">
+            <span class="report-category">{{ r.category }}</span>
+            <span>{{ r.report_id }} • {{ r.created_at.strftime('%d %b %Y %H:%M') if r.created_at else '' }}</span>
+        </div>
+        <div class="report-content">{{ r.content }}</div>
+        <form method="POST" action="/admin/gender_safe/update/{{ r.report_id }}" style="margin-top:10px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row" style="margin:0;">
+                <select name="status" style="width:auto;">
+                    <option value="open" {% if r.status == 'open' %}selected{% endif %}>Open</option>
+                    <option value="reviewed" {% if r.status == 'reviewed' %}selected{% endif %}>Reviewed</option>
+                    <option value="resolved" {% if r.status == 'resolved' %}selected{% endif %}>Resolved</option>
+                </select>
+                <input type="text" name="notes" value="{{ r.resolution_notes or '' }}" placeholder="Resolution notes">
+                <button type="submit" class="btn-small success" style="width:auto;">Update</button>
+            </div>
+        </form>
+    </div>
+    {% else %}
+    <div class="alert alert-info">No reports submitted.</div>
+    {% endfor %}
+</div>
+
+{% else %}
+<!-- STUDENT/PUBLIC VIEW -->
+<div class="anonymous-note">
+    🔒 <strong>Fully Anonymous:</strong> Your identity is not recorded. No IP, no user ID. Your report goes directly to the admin inbox.
+</div>
+
+<div class="card">
+    <h2>🛡️ Report an Issue</h2>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 15px;">
+        This channel is for harassment, discrimination, ragging, or safety concerns.
+        Emergency? Call campus security first.
+    </p>
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+            <label>Category</label>
+            <select name="category" required>
+                {% for c in categories %}
+                <option value="{{ c }}">{{ c|capitalize }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Description</label>
+            <textarea name="content" rows="5" placeholder="Describe what happened..." required></textarea>
+        </div>
+        <button type="submit" class="danger">Submit Anonymous Report</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

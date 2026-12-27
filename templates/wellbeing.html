@@ -1,0 +1,170 @@
+<!-- templates/wellbeing.html -->
+{% extends "base.html" %}
+{% block title %}Wellbeing{% endblock %}
+{% block header %}💚 Wellbeing & Support{% endblock %}
+
+{% block content %}
+
+{% if admin_view %}
+<div class="stats-grid-4">
+    <div class="stat-card primary"><h3>{{ pending_leaves|length }}</h3><p>Pending Leaves</p></div>
+    <div class="stat-card warning"><h3>{{ burnout_flags|length }}</h3><p>Burnout Flags</p></div>
+    <div class="stat-card info"><h3>{{ wellness_summary.total }}</h3><p>Check-ins (30d)</p></div>
+    <div class="stat-card success"><h3>{{ leaves|length }}</h3><p>Total Leaves</p></div>
+</div>
+
+{% if burnout_flags %}
+<div class="card">
+    <h2>🔥 Burnout Flags</h2>
+    {% for f in burnout_flags %}
+    <div class="burnout-flag">
+        <strong>{{ f.name }} ({{ f.student_id }})</strong>
+        {{ f.message }}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>📋 Leave Requests</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr>
+                <th>ID</th><th>Student</th><th>Type</th><th>From</th><th>To</th>
+                <th>Reason</th><th>Status</th><th>Action</th>
+            </tr></thead>
+            <tbody>
+                {% for l in leaves %}
+                <tr>
+                    <td><code>{{ l.leave_id }}</code></td>
+                    <td>{{ l.student_id }}</td>
+                    <td>{{ l.leave_type }}</td>
+                    <td>{{ l.date_from }}</td>
+                    <td>{{ l.date_to }}</td>
+                    <td>{{ l.reason[:40] }}{% if l.reason|length > 40 %}...{% endif %}</td>
+                    <td><span class="leave-status {{ l.status }}">{{ l.status }}</span></td>
+                    <td>
+                        {% if l.status == 'pending' %}
+                        <form method="POST" action="/wellbeing/leave/{{ l.leave_id }}/approve" style="display:inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn-small success" type="submit">✓</button>
+                        </form>
+                        <form method="POST" action="/wellbeing/leave/{{ l.leave_id }}/reject" style="display:inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn-small danger" type="submit">✗</button>
+                        </form>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" style="text-align:center;">No leave requests.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2>😊 Wellness Summary (30 days)</h2>
+    <div class="parity-grid">
+        {% for mood, count in wellness_summary.counts.items() %}
+        <div class="parity-card">
+            <div class="parity-label">{{ mood }}</div>
+            <div class="parity-count">{{ count }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h2>Recent Check-ins</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Student</th><th>Mood</th><th>Note</th><th>Time</th></tr></thead>
+            <tbody>
+                {% for c in recent_checkins %}
+                <tr>
+                    <td>{{ c.student_id }}</td>
+                    <td><span class="badge badge-info">{{ c.mood }}</span></td>
+                    <td>{{ c.note or '—' }}</td>
+                    <td>{{ c.timestamp.strftime('%d %b %H:%M') if c.timestamp else 'N/A' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" style="text-align:center;">No check-ins yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- STUDENT VIEW -->
+<div class="card">
+    <h2>🙂 How are you feeling today?</h2>
+    <form method="POST" action="/wellbeing/checkin">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mood-picker">
+            <label class="mood-chip"><input type="radio" name="mood" value="great" style="display:none;" required><span class="mood-emoji">😊</span>Great</label>
+            <label class="mood-chip"><input type="radio" name="mood" value="ok" style="display:none;"><span class="mood-emoji">🙂</span>OK</label>
+            <label class="mood-chip"><input type="radio" name="mood" value="stressed" style="display:none;"><span class="mood-emoji">😟</span>Stressed</label>
+            <label class="mood-chip"><input type="radio" name="mood" value="burnout" style="display:none;"><span class="mood-emoji">😩</span>Burnout</label>
+        </div>
+        <textarea name="note" placeholder="Any details (optional)..." rows="2"></textarea>
+        <button type="submit" class="success">Submit Check-in</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>🏖️ Request Leave</h2>
+    <form method="POST" action="/wellbeing/leave">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-row">
+            <div class="form-group"><label>From</label><input type="date" name="date_from" required></div>
+            <div class="form-group"><label>To</label><input type="date" name="date_to" required></div>
+        </div>
+        <div class="form-group">
+            <label>Leave Type</label>
+            <select name="leave_type" required>
+                <option value="medical">Medical</option>
+                <option value="family">Family</option>
+                <option value="other">Other</option>
+            </select>
+        </div>
+        <div class="form-group"><label>Reason</label><textarea name="reason" rows="2" required></textarea></div>
+        <button type="submit" class="success">Submit Leave Request</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>📋 My Leaves</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>ID</th><th>Type</th><th>From</th><th>To</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+                {% for l in leaves %}
+                <tr>
+                    <td><code>{{ l.leave_id }}</code></td>
+                    <td>{{ l.leave_type }}</td>
+                    <td>{{ l.date_from }}</td>
+                    <td>{{ l.date_to }}</td>
+                    <td><span class="leave-status {{ l.status }}">{{ l.status }}</span></td>
+                    <td>{{ l.review_notes or '—' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" style="text-align:center;">No leave requests yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<script>
+document.querySelectorAll('.mood-chip').forEach(function(chip) {
+    chip.addEventListener('click', function() {
+        document.querySelectorAll('.mood-chip').forEach(function(c) { c.classList.remove('selected'); });
+        this.classList.add('selected');
+    });
+});
+</script>
+{% endblock %}

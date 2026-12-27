@@ -1,25 +1,22 @@
-<!-- login.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Login - Smart Attendance System</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<!-- templates/login.html -->
+{% extends "base.html" %}
+{% block title %}Login — Smart Attendance System{% endblock %}
+
+{% block extra_css %}
 <style>
     .login-card {
-        max-width: 450px;
+        max-width: 520px;
         margin: 0 auto;
     }
-    
+
     .role-tabs {
         display: flex;
-        background: var(--gray-200);
+        background: var(--surface-2);
         border-radius: 50px;
         padding: 4px;
         margin: 16px 0;
         gap: 4px;
     }
-    
     .role-tab {
         flex: 1;
         text-align: center;
@@ -28,250 +25,540 @@
         cursor: pointer;
         transition: var(--transition);
         font-weight: 600;
-        font-size: 14px;
+        font-size: 13.5px;
         background: transparent;
         color: var(--text-secondary);
         border: none;
+        width: auto;
     }
-    
-    .role-tab.active {
-        background: var(--primary);
-        color: white;
-        box-shadow: var(--shadow-sm);
+    .role-tab.active { background: var(--primary); color: #fff; }
+    .role-tab.faculty.active { background: var(--info); }
+    .role-tab.admin.active { background: var(--danger); }
+    .role-tab:hover:not(.active) { background: var(--primary-soft); }
+
+    .input-group { margin-bottom: 16px; }
+    .input-group label {
+        display: block;
+        font-weight: 600;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
     }
-    
-    .role-tab.student.active {
-        background: var(--primary);
-    }
-    .role-tab.faculty.active {
-        background: var(--info);
-    }
-    .role-tab.admin.active {
-        background: var(--danger);
-    }
-    
-    .role-tab:hover:not(.active) {
-        background: var(--gray-300);
-    }
-    
-    .input-group {
-        margin-bottom: 20px;
-    }
-    
     .input-group input {
         width: 100%;
-        padding: 14px 18px;
-        border: 2px solid var(--border-color);
+        padding: 12px 16px;
+        border: 1.5px solid var(--border-color);
         border-radius: var(--radius-md);
         font-size: 14px;
-        transition: all 0.3s;
-        background: var(--card-bg);
-        color: var(--text-secondary);
     }
-    
     .input-group input:focus {
         outline: none;
         border-color: var(--primary);
-        box-shadow: 0 0 0 3px rgba(26, 58, 107, 0.12);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
     }
-    
+
+    .auth-methods {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+    .auth-method-btn {
+        flex: 1;
+        padding: 10px;
+        border-radius: var(--radius-sm);
+        border: 1.5px solid var(--border-color);
+        background: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        color: var(--text-secondary);
+        transition: var(--transition);
+    }
+    .auth-method-btn.active {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+        color: var(--primary-dark);
+    }
+
     .login-btn {
-        background: var(--primary);
-        color: white;
+        background: linear-gradient(135deg, var(--primary), var(--primary-light));
+        color: #fff;
         border: none;
         border-radius: var(--radius-md);
-        padding: 14px;
-        font-size: 16px;
+        padding: 13px;
+        font-size: 15px;
         font-weight: 600;
         cursor: pointer;
         width: 100%;
-        transition: all 0.3s;
+        margin-top: 8px;
+        transition: var(--transition);
+    }
+    .login-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+    .login-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    .auth-hint {
+        background: var(--info-soft);
+        border-left: 4px solid var(--info);
+        padding: 10px 14px;
+        border-radius: var(--radius-sm);
+        font-size: 12.5px;
+        color: var(--info-dark);
+        margin-bottom: 14px;
+    }
+
+    .face-panel { display: none; }
+    .face-panel.active { display: block; }
+    .password-panel { display: block; }
+    .password-panel.hidden { display: none; }
+
+    .camera-frame {
+        width: 100%;
+        max-width: 300px;
+        height: 225px;
+        margin: 0 auto 12px;
+        border-radius: var(--radius-md);
+        background: var(--dark);
+        overflow: hidden;
+        position: relative;
+        border: 2px solid var(--primary);
+    }
+    .camera-frame video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .camera-frame .cam-placeholder {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: rgba(255,255,255,0.5);
+        font-size: 13px;
+        text-align: center;
+        padding: 20px;
+    }
+    .camera-frame.streaming .cam-placeholder { display: none; }
+
+    .face-actions {
+        display: flex;
+        gap: 8px;
         margin-top: 10px;
     }
-    
-    .login-btn:hover {
-        background: var(--primary-dark);
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-sm);
+    .face-actions button {
+        flex: 1;
+        padding: 10px;
+        font-size: 13px;
     }
-    
-    .demo-credentials {
-        margin-top: 20px;
-        padding-top: 15px;
-        border-top: 1px solid var(--border-color);
-        font-size: 11px;
-        text-align: center;
+
+    /* Progress steps for live capture */
+    .progress-steps {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        margin: 10px 0 6px;
+    }
+    .progress-steps .step {
+        width: 44px;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--gray-light);
+        transition: var(--transition);
+    }
+    .progress-steps .step.done {
+        background: var(--success);
+    }
+    .progress-steps .step.active {
+        background: var(--primary);
+        animation: pulse-step 0.8s infinite;
+    }
+    @keyframes pulse-step {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+
+    .status-msg {
+        padding: 10px 14px;
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+        margin: 10px 0;
+        display: none;
+    }
+    .status-msg.show { display: block; }
+    .status-msg.info {
+        background: var(--info-soft);
+        color: var(--info-dark);
+        border-left: 4px solid var(--info);
+    }
+    .status-msg.success {
+        background: var(--success-soft);
+        color: var(--success-dark);
+        border-left: 4px solid var(--success);
+    }
+    .status-msg.error {
+        background: var(--danger-soft);
+        color: var(--danger-dark);
+        border-left: 4px solid var(--danger);
+    }
+
+    .capture-tip {
+        font-size: 11.5px;
         color: var(--text-muted);
-    }
-    
-    .demo-credentials p {
-        margin: 5px 0;
-    }
-    
-    @media (max-width: 480px) {
-        .role-tab { padding: 10px 5px; font-size: 12px; }
-        .login-card { margin: 0 10px; }
+        text-align: center;
+        margin-top: 6px;
+        line-height: 1.4;
     }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
+<div class="card login-card">
+    <h2 style="text-align: center; justify-content: center;">Login to System</h2>
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
 
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/" {% if request.path == '/' %}class="active"{% endif %}>Home</a>
-        <a href="/login" {% if request.path == '/login' %}class="active"{% endif %}>Login</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance" {% if request.path == '/attendance' %}class="active"{% endif %}>Attendance</a>
-        <a href="/subject_details" {% if request.path == '/subject_details' %}class="active"{% endif %}>Subjects</a>
-        <a href="/about" {% if request.path == '/about' %}class="active"{% endif %}>About</a>
-    </div>
-</div>
-
-<div class="main">
-    <div class="header">
-        Priyadarshini Bhagwati College of Engineering, Nagpur
+    <div class="role-tabs">
+        <button type="button" class="role-tab student" onclick="selectRole('student')">Student</button>
+        <button type="button" class="role-tab faculty" onclick="selectRole('faculty')">Faculty</button>
+        <button type="button" class="role-tab admin" onclick="selectRole('admin')">Admin</button>
     </div>
 
-    <div class="card login-card">
-        <h2 style="text-align: center;">Login to System</h2>
-        
-        {% if error %}
-        <div class="alert alert-danger">{{ error }}</div>
-        {% endif %}
-        
-        <form method="POST">
-            <!-- Hidden redirect field for QR scan login -->
-            <input type="hidden" name="redirect" value="{{ redirect_to }}">
-            
-            <div class="role-tabs">
-                <button type="button" class="role-tab student" data-role="student" onclick="selectRole('student')">
-                    Student
+    <div class="auth-hint" id="authHint">
+        <strong>Student:</strong> Enter your Roll Number, then verify with face.
+    </div>
+
+    <!-- Step 1: ID input -->
+    <div id="step1">
+        <div class="input-group">
+            <label id="idLabel">Roll Number</label>
+            <input type="text" id="user_id" placeholder="e.g., CS001" autocomplete="username">
+        </div>
+
+        <!-- Admin-only method toggle -->
+        <div id="adminMethodToggle" style="display:none;">
+            <div class="auth-methods">
+                <button type="button" class="auth-method-btn active" id="methodFaceBtn" onclick="selectAdminMethod('face')">Face Login</button>
+                <button type="button" class="auth-method-btn" id="methodPassBtn" onclick="selectAdminMethod('password')">Password Login</button>
+            </div>
+        </div>
+
+        <!-- Face verification panel -->
+        <div class="face-panel" id="facePanel">
+            <div class="camera-frame" id="cameraFrame">
+                <video id="video" autoplay playsinline muted></video>
+                <div class="cam-placeholder">Camera inactive — click Start Camera</div>
+            </div>
+
+            <div class="progress-steps" id="progressSteps">
+                <div class="step" id="pstep1"></div>
+                <div class="step" id="pstep2"></div>
+                <div class="step" id="pstep3"></div>
+            </div>
+
+            <div class="face-actions">
+                <button type="button" class="success" id="startCamBtn" onclick="startCamera()">
+                    Start Camera
                 </button>
-                <button type="button" class="role-tab faculty" data-role="faculty" onclick="selectRole('faculty')">
-                    Faculty
+                <button type="button" class="success" id="captureBtn" onclick="captureAndVerify()" style="display:none;">
+                    Verify Face &amp; Login
                 </button>
-                <button type="button" class="role-tab admin" data-role="admin" onclick="selectRole('admin')">
-                    Admin
+                <button type="button" id="stopCamBtn" onclick="stopCamera()" style="display:none; background: var(--gray);">
+                    Stop Camera
                 </button>
             </div>
-            
-            <input type="hidden" name="role" id="selectedRole" value="student">
-            
+
+            <div class="capture-tip">
+                Look at the camera. 3 live frames will be captured (~2 seconds).
+                Do not move excessively.
+            </div>
+
+            <div class="status-msg" id="faceStatus"></div>
+        </div>
+
+        <!-- Password panel (admin only) -->
+        <div class="password-panel hidden" id="passwordPanel">
             <div class="input-group">
-                <input type="text" name="user_id" id="user_id" placeholder="Roll Number (e.g., CS001)" required>
+                <label>Password</label>
+                <input type="password" id="password" placeholder="Admin password" autocomplete="current-password">
             </div>
-            
-            <div class="input-group" id="passwordGroup" style="display: none;">
-                <input type="password" name="password" id="password" placeholder="Password" autocomplete="off">
-            </div>
-            
-            <button type="submit" class="login-btn">Login</button>
-        </form>
-        
-        <div class="demo-credentials">
-            <p><strong>Demo Credentials</strong></p>
-            <p>Student: CS001 (No password) | Faculty: FAC001 / faculty123 | Admin: ADMIN001 / admin123</p>
+            <button type="button" class="login-btn" onclick="submitPasswordLogin()">
+                Login with Password
+            </button>
         </div>
     </div>
 </div>
 
 <script>
-    function selectRole(role) {
-        document.querySelectorAll('.role-tab').forEach(tab => {
-            tab.classList.remove('active');
+// ====================================================================
+// STATE
+// ====================================================================
+let currentRole = 'student';
+let currentAdminMethod = 'face';
+let stream = null;
+let isCapturing = false;
+
+// ====================================================================
+// ROLE SELECTION
+// ====================================================================
+function selectRole(role) {
+    currentRole = role;
+    document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+    const tab = document.querySelector('.role-tab.' + role);
+    if (tab) tab.classList.add('active');
+
+    const idLabel = document.getElementById('idLabel');
+    const userIdField = document.getElementById('user_id');
+    const facePanel = document.getElementById('facePanel');
+    const passwordPanel = document.getElementById('passwordPanel');
+    const adminMethodToggle = document.getElementById('adminMethodToggle');
+    const authHint = document.getElementById('authHint');
+
+    // Reset state
+    stopCamera();
+    hideStatus();
+    showProgress(0);
+
+    if (role === 'student') {
+        idLabel.textContent = 'Roll Number';
+        userIdField.placeholder = 'e.g., CS001';
+        facePanel.classList.add('active');
+        passwordPanel.classList.add('hidden');
+        adminMethodToggle.style.display = 'none';
+        authHint.innerHTML = '<strong>Student:</strong> Enter your Roll Number, then verify with face.';
+    } else if (role === 'faculty') {
+        idLabel.textContent = 'Faculty ID';
+        userIdField.placeholder = 'e.g., FAC001';
+        facePanel.classList.add('active');
+        passwordPanel.classList.add('hidden');
+        adminMethodToggle.style.display = 'none';
+        authHint.innerHTML = '<strong>Faculty:</strong> Enter your Faculty ID, then verify with face.';
+    } else if (role === 'admin') {
+        idLabel.textContent = 'Admin ID';
+        userIdField.placeholder = 'e.g., ADMIN001';
+        adminMethodToggle.style.display = 'block';
+        selectAdminMethod('face');
+        authHint.innerHTML = '<strong>Admin:</strong> Login with face <em>or</em> password.';
+    }
+}
+
+function selectAdminMethod(method) {
+    currentAdminMethod = method;
+    const facePanel = document.getElementById('facePanel');
+    const passwordPanel = document.getElementById('passwordPanel');
+    const faceBtn = document.getElementById('methodFaceBtn');
+    const passBtn = document.getElementById('methodPassBtn');
+
+    if (method === 'face') {
+        facePanel.classList.add('active');
+        passwordPanel.classList.add('hidden');
+        faceBtn.classList.add('active');
+        passBtn.classList.remove('active');
+        hideStatus();
+    } else {
+        facePanel.classList.remove('active');
+        passwordPanel.classList.remove('hidden');
+        passBtn.classList.add('active');
+        faceBtn.classList.remove('active');
+        stopCamera();
+        hideStatus();
+    }
+}
+
+// ====================================================================
+// STATUS & PROGRESS
+// ====================================================================
+function showStatus(message, type) {
+    const el = document.getElementById('faceStatus');
+    el.textContent = message;
+    el.className = 'status-msg show ' + type;
+}
+
+function hideStatus() {
+    const el = document.getElementById('faceStatus');
+    el.className = 'status-msg';
+    el.textContent = '';
+}
+
+function showProgress(step) {
+    // step 0 = reset all
+    // step 1,2,3 = mark that frame as done
+    // step 4 = all done, no active
+    for (let i = 1; i <= 3; i++) {
+        const el = document.getElementById('pstep' + i);
+        if (!el) continue;
+        el.classList.remove('done', 'active');
+        if (i <= step) el.classList.add('done');
+        else if (i === step + 1) el.classList.add('active');
+    }
+}
+
+// ====================================================================
+// CAMERA
+// ====================================================================
+async function startCamera() {
+    try {
+        hideStatus();
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: 640, height: 480 },
+            audio: false
         });
-        document.querySelector(`.role-tab.${role}`).classList.add('active');
-        
-        document.getElementById('selectedRole').value = role;
-        
-        const userIdField = document.getElementById('user_id');
-        const passwordGroup = document.getElementById('passwordGroup');
-        const passwordField = document.getElementById('password');
-        
-        if (role === 'student') {
-            userIdField.placeholder = 'Enter Roll Number (e.g., CS001)';
-            passwordGroup.style.display = 'none';
-            passwordField.required = false;
-            passwordField.value = '';
-        } else if (role === 'faculty') {
-            userIdField.placeholder = 'Enter Faculty ID (e.g., FAC001)';
-            passwordGroup.style.display = 'block';
-            passwordField.placeholder = 'Password (faculty123)';
-            passwordField.required = true;
-        } else if (role === 'admin') {
-            userIdField.placeholder = 'Enter Admin ID (ADMIN001)';
-            passwordGroup.style.display = 'block';
-            passwordField.placeholder = 'Password (admin123)';
-            passwordField.required = true;
-        }
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+        await video.play();
+
+        // Give the camera 300ms to stabilize exposure
+        await new Promise(r => setTimeout(r, 300));
+
+        document.getElementById('cameraFrame').classList.add('streaming');
+        document.getElementById('startCamBtn').style.display = 'none';
+        document.getElementById('captureBtn').style.display = 'block';
+        document.getElementById('stopCamBtn').style.display = 'block';
+        showStatus('Camera ready. Face the camera and click Verify Face & Login.', 'info');
+    } catch (e) {
+        showStatus('Camera access denied or unavailable. ' + e.message, 'error');
+    }
+}
+
+function stopCamera() {
+    if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+    }
+    const video = document.getElementById('video');
+    if (video) video.srcObject = null;
+    const frame = document.getElementById('cameraFrame');
+    if (frame) frame.classList.remove('streaming');
+
+    document.getElementById('startCamBtn').style.display = 'block';
+    document.getElementById('captureBtn').style.display = 'none';
+    document.getElementById('stopCamBtn').style.display = 'none';
+    showProgress(0);
+}
+
+function captureImage() {
+    const video = document.getElementById('video');
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    return new Promise(resolve => {
+        canvas.toBlob(blob => resolve(blob), 'image/jpeg', 0.85);
+    });
+}
+
+// ====================================================================
+// FACE LOGIN — 3 live frames
+// ====================================================================
+async function captureAndVerify() {
+    if (isCapturing) return;
+
+    const userId = document.getElementById('user_id').value.trim();
+    if (!userId) {
+        showStatus('Please enter your ID first.', 'error');
+        return;
     }
 
-    // ====================================================================
-    // AUTO-SELECT ROLE FROM URL PARAMETER
-    // ====================================================================
-    
-    document.addEventListener('DOMContentLoaded', function() {
-        const urlParams = new URLSearchParams(window.location.search);
-        const role = urlParams.get('role');
-        
-        if (role && ['student', 'faculty', 'admin'].includes(role)) {
-            // Auto-select the matching role tab
-            selectRole(role);
+    const video = document.getElementById('video');
+    if (!video.srcObject) {
+        showStatus('Please start the camera first.', 'error');
+        return;
+    }
+
+    isCapturing = true;
+    const captureBtn = document.getElementById('captureBtn');
+    captureBtn.disabled = true;
+    captureBtn.textContent = 'Capturing...';
+    showProgress(0);
+
+    try {
+        const frames = [];
+        for (let i = 0; i < 3; i++) {
+            showProgress(i + 1);
+            showStatus(`Captured frame ${i + 1} of 3 — hold still...`, 'info');
+            const blob = await captureImage();
+            frames.push(blob);
+            if (i < 2) await new Promise(r => setTimeout(r, 700));
+        }
+
+        // All 3 captured
+        showProgress(3);
+        captureBtn.textContent = 'Verifying...';
+        showStatus('Verifying your face...', 'info');
+
+        const formData = new FormData();
+        formData.append('user_id', userId);
+        formData.append('role', currentRole);
+        frames.forEach((blob, i) => {
+            formData.append('frames', blob, `frame${i + 1}.jpg`);
+        });
+
+        const resp = await fetch('/login/face', {
+            method: 'POST',
+            body: formData,
+            credentials: 'same-origin'
+        });
+
+        const data = await resp.json();
+
+        if (data.ok) {
+            showStatus('Face verified. Redirecting...', 'success');
+            stopCamera();
+            window.location.href = data.redirect || '/';
         } else {
-            // Default to student
-            selectRole('student');
+            showStatus(data.error || 'Face verification failed.', 'error');
+            captureBtn.disabled = false;
+            captureBtn.textContent = 'Verify Face & Login';
+            showProgress(0);
+            isCapturing = false;
         }
-    });
-</script>
-
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
+    } catch (e) {
+        showStatus('Network error: ' + e.message, 'error');
+        captureBtn.disabled = false;
+        captureBtn.textContent = 'Verify Face & Login';
+        showProgress(0);
+        isCapturing = false;
     }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
+}
 
-</body>
-</html>
+// ====================================================================
+// ADMIN PASSWORD LOGIN (fallback)
+// ====================================================================
+function submitPasswordLogin() {
+    const userId = document.getElementById('user_id').value.trim();
+    const password = document.getElementById('password').value;
+    if (!userId || !password) {
+        showStatus('Please enter both Admin ID and password.', 'error');
+        return;
+    }
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/login';
+    form.innerHTML = `
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="user_id" value="${userId}">
+        <input type="hidden" name="role" value="admin">
+        <input type="hidden" name="password" value="${password}">
+        <input type="hidden" name="redirect" value="{{ redirect_to or '' }}">
+    `;
+    document.body.appendChild(form);
+    form.submit();
+}
+
+// ====================================================================
+// INIT
+// ====================================================================
+document.addEventListener('DOMContentLoaded', function () {
+    const params = new URLSearchParams(window.location.search);
+    const role = params.get('role');
+    selectRole((role && ['student', 'faculty', 'admin'].includes(role)) ? role : 'student');
+});
+
+// Clean up camera when leaving page
+window.addEventListener('beforeunload', function () {
+    stopCamera();
+});
+</script>
+{% endblock %}

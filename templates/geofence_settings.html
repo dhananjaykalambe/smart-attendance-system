@@ -1,0 +1,59 @@
+<!-- templates/geofence_settings.html -->
+{% extends "base.html" %}
+{% block title %}Geo-fencing{% endblock %}
+{% block header %}📍 Geo-fencing — Smart Campus{% endblock %}
+
+{% block content %}
+<div class="alert alert-info">
+    🎯 <strong>SDG 9 (Infrastructure) + SDG 11 (Sustainable Cities):</strong>
+    Students can only mark attendance when physically inside the classroom.
+    Prevents remote proxy attendance.
+</div>
+
+{% if message %}
+<div class="alert alert-{{ 'success' if 'Error' not in message else 'danger' }}">{{ message }}</div>
+{% endif %}
+
+<div class="card">
+    <h2>Classroom GPS Configuration</h2>
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>Classroom Latitude</label>
+                <input type="number" step="0.0001" name="classroom_lat"
+                       value="{{ settings.classroom_lat }}" required>
+            </div>
+            <div class="form-group">
+                <label>Classroom Longitude</label>
+                <input type="number" step="0.0001" name="classroom_lng"
+                       value="{{ settings.classroom_lng }}" required>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Allowed Radius (meters)</label>
+            <input type="number" name="classroom_radius_m"
+                   value="{{ settings.classroom_radius_m }}" min="10" max="500" required>
+            <small style="color:var(--text-muted); font-size:12px;">Typical: 50-100 m for a classroom</small>
+        </div>
+
+        <div class="form-group">
+            <label style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" name="enable_geofencing"
+                       {% if settings.enable_geofencing %}checked{% endif %}
+                       style="width:18px; height:18px; margin:0;">
+                Enable Geo-fencing (students must be in radius)
+            </label>
+        </div>
+
+        <button type="submit" class="success">💾 Save Geo-fence Settings</button>
+    </form>
+
+    <div class="geofence-info">
+        📍 Tip: Stand in your classroom, open Google Maps, long-press your exact location → copy the coordinates.
+        Set radius to ~80 m for a typical room.
+    </div>
+</div>
+{% endblock %}

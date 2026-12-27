@@ -1,0 +1,42 @@
+<!-- templates/faculty_subjects.html -->
+{% extends "base.html" %}
+{% block title %}Faculty Subjects{% endblock %}
+{% block header %}Edit Faculty Subjects: {{ faculty.name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>{{ faculty.name }} ({{ faculty.faculty_id }})</h2>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 16px;">
+        Select subjects this faculty can create sessions for. SEM and OE-2 are always available to all faculty.
+    </p>
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-grid">
+            {% for subj in all_subjects %}
+            {% if subj not in common_subjects %}
+            <label style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface-2); border-radius: var(--radius-sm); border: 1px solid var(--border-color); cursor: pointer;">
+                <input type="checkbox" name="subjects" value="{{ subj }}"
+                       {% if subj in faculty.get('subjects', []) %}checked{% endif %}
+                       style="width: 18px; height: 18px; margin: 0;">
+                <span style="font-weight: 600;">{{ subj }}</span>
+            </label>
+            {% endif %}
+            {% endfor %}
+        </div>
+
+        <div class="alert alert-info">
+            <strong>Common subjects</strong> (always available):
+            {% for s in common_subjects %}
+            <span class="subject-chip common">{{ s }}</span>
+            {% endfor %}
+        </div>
+
+        <button type="submit" class="success" style="width: 100%;">Save Subject Assignments</button>
+        <a href="/admin/system_settings" style="display: block; margin-top: 10px;">
+            <button type="button" style="width: 100%; background: var(--gray);">Back to Settings</button>
+        </a>
+    </form>
+</div>
+{% endblock %}

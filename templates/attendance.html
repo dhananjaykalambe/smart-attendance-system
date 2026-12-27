@@ -1,150 +1,38 @@
-<!-- attendance.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Attendance Records</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-<style>
-    .export-bottom { text-align: right; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color); }
-    .btn-export { background: linear-gradient(135deg, var(--danger), var(--danger-dark)); padding: 10px 25px; border: none; border-radius: var(--radius-md); color: white; cursor: pointer; font-weight: bold; width: auto; }
-    .btn-export:hover { transform: translateY(-2px); }
-</style>
-</head>
-<body>
+<!-- templates/attendance.html -->
+{% extends "base.html" %}
+{% block title %}Attendance Records{% endblock %}
+{% block header %}📜 Attendance Records{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
+{% block content %}
+<div class="card">
+    <h2>All Attendance Entries</h2>
+    <p style="margin-bottom: 15px; color: var(--text-secondary);">
+        Total Records: <strong>{{ data|length }}</strong>
+    </p>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead>
+                <tr><th>Roll</th><th>Name</th><th>Branch</th>
+                    <th>Session</th><th>Subject</th><th>Date & Time (IST)</th></tr>
+            </thead>
+            <tbody>
+                {% for row in data %}
+                <tr>
+                    <td><strong>{{ row.roll_no }}</strong></td>
+                    <td>{{ row.name }}</td>
+                    <td>{{ row.branch }}</td>
+                    <td><code>{{ row.session_id }}</code></td>
+                    <td><span class="badge badge-primary">{{ row.subject }}</span></td>
+                    <td>{{ row.time }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" style="text-align:center;">No attendance records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-</button>
-
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    {% if session.role == 'faculty' %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/faculty_dashboard">Dashboard</a>
-        <a href="/create_session">Create Session</a>
-        <a href="/add_student">Manage Students</a>
-        <a href="/students_report">Reports</a>
-    </div>
-    {% elif session.role == 'admin' %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty">Manage Faculty</a>
-        <a href="/admin/manage_students">Manage Students</a>
-        <a href="/admin/manage_sessions">Manage Sessions</a>
-        <a href="/admin/system_settings">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
-    </div>
-    {% elif session.role == 'student' %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/student_dashboard">Dashboard</a>
-        <a href="/scan">Scan QR</a>
-    </div>
-    {% else %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/">Home</a>
-        <a href="/login">Login</a>
-    </div>
-    {% endif %}
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance" class="active">Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    {% if session.user_id %}
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
-    {% endif %}
-</div>
-
-<div class="main">
-    <div class="header">Attendance Records</div>
-    <div class="card">
-        <h2>All Attendance Entries</h2>
-        <p style="margin-bottom: 15px; color: var(--text-secondary);">Total Records: <strong>{{ data|length }}</strong></p>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead>
-                    <tr>
-                        <th>Roll No</th><th>Name</th><th>Branch</th><th>Session ID</th><th>Subject</th><th>Date & Time</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in data %}
-                    <tr>
-                        <td><strong>{{ row.roll_no }}</strong></td>
-                        <td>{{ row.name }}</td>
-                        <td>{{ row.branch }}</td>
-                        <td><code>{{ row.session_id }}</code></td>
-                        <td><span class="badge badge-primary">{{ row.subject }}</span></td>
-                        <td>{{ row.time }}</td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="6" style="text-align: center;">No attendance records found.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <div class="export-bottom">
-            <button onclick="exportAttendanceTable()" class="btn-export">Export Attendance Table as PDF</button>
-        </div>
+    <div style="text-align:right; margin-top:20px;">
+        <a href="/export_all_attendance_pdf"><button class="danger" style="width:auto;">Export Attendance PDF</button></a>
     </div>
 </div>
-
-<script>
-    function exportAttendanceTable() { window.location.href = '/export_all_attendance_pdf'; }
-</script>
-
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+{% endblock %}

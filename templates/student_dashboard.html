@@ -1,170 +1,153 @@
-<!-- student_dashboard.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Student Dashboard</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<!-- templates/student_dashboard.html -->
+{% extends "base.html" %}
+{% block title %}Student Dashboard{% endblock %}
+
+{% block header %}Welcome, {{ name }}! | Student Dashboard{% endblock %}
+
+{% block content %}
+
+{% if risk and risk.risk_level == 'high' %}
+<div class="risk-banner high">
+    <span class="risk-icon">⚠️</span>
+    <div>
+        <div class="risk-title">Attendance Alert — High Risk</div>
+        <div class="risk-message">{{ risk.message }}</div>
+    </div>
+</div>
+{% elif risk and risk.risk_level == 'medium' %}
+<div class="risk-banner medium">
+    <span class="risk-icon">📊</span>
+    <div>
+        <div class="risk-title">On Track</div>
+        <div class="risk-message">{{ risk.message }}</div>
+    </div>
+</div>
+{% elif risk and risk.risk_level == 'low' %}
+<div class="risk-banner low">
+    <span class="risk-icon">🌟</span>
+    <div>
+        <div class="risk-title">Excellent Attendance</div>
+        <div class="risk-message">{{ risk.message }}</div>
+    </div>
+</div>
+{% endif %}
+
+{% if alerts %}
+<div class="alert alert-danger">
+    <strong>LOW ATTENDANCE ALERT!</strong><br>
+    {% for alert in alerts %}
+    • {{ alert.subject }}: {{ alert.percentage }}% (Need {{ alert.shortage }}% more to reach {{ alert.required }}%)<br>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="stats-grid">
+    <div class="stat-card success">
+        <h3>{{ stats.overall_percentage }}%</h3>
+        <p>Overall Attendance</p>
+        <div class="progress-bar-container">
+            <div class="progress-bar" style="width: {{ stats.overall_percentage }}%"></div>
+        </div>
+    </div>
+    <div class="stat-card info">
+        <h3>{{ stats.total_attended }}</h3>
+        <p>Classes Attended</p>
+    </div>
+    <div class="stat-card primary">
+        <h3>{{ stats.total_sessions }}</h3>
+        <p>Total Classes</p>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Subject-wise Performance</h2>
+    <canvas id="subjectChart" style="max-height: 350px;"></canvas>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead>
+                <tr>
+                    <th>Subject</th><th>Attended</th><th>Total</th>
+                    <th>Percentage</th><th>Progress</th><th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for subject, data in stats.subject_stats.items() %}
+                <tr>
+                    <td><strong>{{ subject }}</strong></td>
+                    <td>{{ data.attended }}</td>
+                    <td>{{ data.total }}</td>
+                    <td style="{% if data.percentage < 75 %}color:var(--danger);font-weight:bold{% elif data.percentage < 85 %}color:var(--warning);font-weight:bold{% else %}color:var(--success);font-weight:bold{% endif %}">
+                        {{ data.percentage }}%
+                    </td>
+                    <td style="width:150px">
+                        <div class="progress-bar-container">
+                            <div class="progress-bar {% if data.percentage < 75 %}danger{% elif data.percentage < 85 %}warning{% endif %}"
+                                 style="width: {{ data.percentage }}%"></div>
+                        </div>
+                    </td>
+                    <td>
+                        {% if data.percentage >= 85 %}
+                        <span class="badge badge-success">Excellent</span>
+                        {% elif data.percentage >= 75 %}
+                        <span class="badge badge-warning">Average</span>
+                        {% else %}
+                        <span class="badge badge-danger">Low</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" style="text-align: center;">No subjects yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if today_sessions %}
+<div class="card">
+    <h2>Today's Active Sessions</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Session ID</th><th>Subject</th><th>End Time</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for sess in today_sessions %}
+                <tr>
+                    <td><code>{{ sess.session_id }}</code></td>
+                    <td>{{ sess.subject }}</td>
+                    <td>{{ sess.end_time.strftime('%H:%M:%S') if sess.end_time else 'N/A' }}</td>
+                    <td><span class="badge badge-success">Active</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Recent Attendance Records</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Date</th><th>Subject</th><th>Session ID</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for record in recent_attendance %}
+                <tr>
+                    <td>{{ record.time_display if record.time_display else 'N/A' }}</td>
+                    <td>{{ record.subject }}</td>
+                    <td><code>{{ record.session_id }}</code></td>
+                    <td><span class="badge badge-success">Present</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" style="text-align: center;">No attendance records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-</head>
-<body>
-
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
-
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/student_dashboard" {% if request.path == '/student_dashboard' %}class="active"{% endif %}>Dashboard</a>
-        <a href="/scan" {% if request.path == '/scan' %}class="active"{% endif %}>Scan QR</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance" {% if request.path == '/attendance' %}class="active"{% endif %}>My Attendance</a>
-        <a href="/subject_details" {% if request.path == '/subject_details' %}class="active"{% endif %}>Subjects</a>
-        <a href="/about" {% if request.path == '/about' %}class="active"{% endif %}>About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
-</div>
-
-<div class="main">
-    <div class="header">
-        Welcome, {{ name }}! | Student Dashboard
-    </div>
-
-    {% if alerts %}
-    <div class="alert alert-danger">
-        <strong>LOW ATTENDANCE ALERT!</strong><br>
-        {% for alert in alerts %}
-        • {{ alert.subject }}: {{ alert.percentage }}% (Need {{ alert.shortage }}% more to reach {{ alert.required }}%)<br>
-        {% endfor %}
-    </div>
-    {% endif %}
-
-    <div class="stats-grid">
-        <div class="stat-card success">
-            <h3>{{ stats.overall_percentage }}%</h3>
-            <p>Overall Attendance</p>
-            <div class="progress-bar-container">
-                <div class="progress-bar" style="width: {{ stats.overall_percentage }}%"></div>
-            </div>
-        </div>
-        <div class="stat-card info">
-            <h3>{{ stats.total_attended }}</h3>
-            <p>Classes Attended</p>
-        </div>
-        <div class="stat-card primary">
-            <h3>{{ stats.total_sessions }}</h3>
-            <p>Total Classes</p>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>Subject-wise Performance</h2>
-        <canvas id="subjectChart" style="max-height: 350px;"></canvas>
-        
-        <div class="table-container">
-            <table style="width:100%">
-                <thead>
-                    <tr>
-                        <th>Subject</th><th>Attended</th><th>Total</th><th>Percentage</th><th>Progress</th><th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for subject, data in stats.subject_stats.items() %}
-                    <tr>
-                        <td><strong>{{ subject }}</strong></td>
-                        <td>{{ data.attended }}</td>
-                        <td>{{ data.total }}</td>
-                        <td style="{% if data.percentage < 75 %}color:var(--danger);font-weight:bold{% elif data.percentage < 85 %}color:var(--warning);font-weight:bold{% else %}color:var(--success);font-weight:bold{% endif %}">
-                            {{ data.percentage }}%
-                        </td>
-                        <td style="width:150px">
-                            <div class="progress-bar-container">
-                                <div class="progress-bar {% if data.percentage < 75 %}danger{% elif data.percentage < 85 %}warning{% endif %}" 
-                                     style="width: {{ data.percentage }}%"></div>
-                            </div>
-                        </td>
-                        <td>
-                            {% if data.percentage >= 85 %}
-                                <span class="badge badge-success">Excellent</span>
-                            {% elif data.percentage >= 75 %}
-                                <span class="badge badge-warning">Average</span>
-                            {% else %}
-                                <span class="badge badge-danger">Low</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    {% if today_sessions %}
-    <div class="card">
-        <h2>Today's Active Sessions</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead><tr><th>Session ID</th><th>Subject</th><th>End Time</th><th>Status</th></tr></thead>
-                <tbody>
-                    {% for session in today_sessions %}
-                    <tr>
-                        <td><code>{{ session.session_id }}</code></td>
-                        <td>{{ session.subject }}</td>
-                        <td>{{ session.end_time.strftime('%H:%M:%S') }}</td>
-                        <td><span class="badge badge-success">Active</span></td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-    {% endif %}
-
-    <div class="card">
-        <h2>Recent Attendance Records</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead><tr><th>Date</th><th>Subject</th><th>Session ID</th><th>Status</th></tr></thead>
-                <tbody>
-                    <!-- Updated to use time_display for IST conversion -->
-                    {% for record in recent_attendance %}
-                    <tr>
-                        <td>{{ record.time_display if record.time_display else record.time.strftime('%d %b %Y, %H:%M') }}</td>
-                        <td>{{ record.subject }}</td>
-                        <td><code>{{ record.session_id }}</code></td>
-                        <td><span class="badge badge-success">Present</span></td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="4" style="text-align: center;">No attendance records found.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-
 <script>
     const ctx = document.getElementById('subjectChart').getContext('2d');
     const subjects = [];
@@ -173,7 +156,7 @@
         subjects.push("{{ subject }}");
         percentages.push({{ data.percentage }});
     {% endfor %}
-    
+
     new Chart(ctx, {
         type: 'doughnut',
         data: {
@@ -189,38 +172,9 @@
             responsive: true,
             plugins: {
                 legend: { position: 'bottom' },
-                tooltip: { callbacks: { label: function(context) { return `${context.label}: ${context.raw}%`; } } }
+                tooltip: { callbacks: { label: function (context) { return `${context.label}: ${context.raw}%`; } } }
             }
         }
     });
 </script>
-
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+{% endblock %}

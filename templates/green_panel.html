@@ -1,0 +1,54 @@
+<!-- templates/green_panel.html -->
+{% extends "base.html" %}
+{% block title %}Green IT{% endblock %}
+{% block header %}🌱 Green IT Metrics — SDG 7 & 12{% endblock %}
+
+{% block content %}
+<div class="alert alert-info">
+    🌍 <strong>SDG 7 (Affordable & Clean Energy)</strong> + <strong>SDG 12 (Responsible Consumption)</strong>:
+    This panel shows efficiency metrics that reduce server energy usage.
+</div>
+
+<div class="stats-grid-4">
+    <div class="green-metric-card">
+        <div class="metric-label">Cache Hit Ratio</div>
+        <div class="metric-value">{{ metrics.cache_hit_ratio_pct }}%</div>
+        <div class="metric-sub">{{ metrics.cache_hits }} hits / {{ metrics.cache_misses }} misses</div>
+    </div>
+    <div class="green-metric-card">
+        <div class="metric-label">Requests Today</div>
+        <div class="metric-value">{{ metrics.requests_today }}</div>
+        <div class="metric-sub">Total API calls</div>
+    </div>
+    <div class="green-metric-card">
+        <div class="metric-label">QR Files Cleaned</div>
+        <div class="metric-value">{{ metrics.qr_files_removed }}</div>
+        <div class="metric-sub">{{ metrics.qr_cleanups_run }} cleanup runs</div>
+    </div>
+    <div class="green-metric-card">
+        <div class="metric-label">Est. Energy Saved</div>
+        <div class="metric-value">{{ metrics.estimated_wh_saved }} Wh</div>
+        <div class="metric-sub">{{ metrics.estimated_kwh_saved }} kWh • {{ metrics.estimated_db_calls_saved }} DB calls avoided</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>🧹 QR File Cleanup</h2>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 15px;">
+        Old QR code PNGs are deleted automatically. Run manual cleanup now:
+    </p>
+    <form method="POST" action="/admin/green/cleanup">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="success" style="width: auto;">🗑️ Clean Old QR Files</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>ℹ️ How This Maps to SDGs</h2>
+    <ul style="color: var(--text-secondary); line-height: 2; padding-left: 20px;">
+        <li><strong>SDG 7 — Clean Energy:</strong> Cache hits avoid DB round-trips → less cloud compute → less energy.</li>
+        <li><strong>SDG 12 — Responsible Consumption:</strong> Auto-cleanup prevents storage bloat. Digital-first = no paper.</li>
+        <li><strong>How it's measured:</strong> Each DB round-trip ≈ 0.05 Wh (rough estimate). Real numbers vary by cloud provider.</li>
+    </ul>
+</div>
+{% endblock %}

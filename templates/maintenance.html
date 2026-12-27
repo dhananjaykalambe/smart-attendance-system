@@ -1,31 +1,31 @@
-<!-- maintenance.html -->
+<!-- templates/maintenance.html -->
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="UTF-8">
     <title>Maintenance Mode</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
+        body {
+            display: flex; align-items: center; justify-content: center;
+            min-height: 100vh; padding: 20px;
+        }
         .maintenance-container {
-            max-width: 600px;
-            margin: 100px auto;
-            text-align: center;
+            max-width: 600px; margin: 0 auto; text-align: center;
+            background: var(--card-bg); padding: 50px 30px;
+            border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
         }
-        .maintenance-icon {
-            font-size: 80px;
-            margin-bottom: 20px;
-        }
+        .maintenance-icon { font-size: 80px; margin-bottom: 20px; }
     </style>
 </head>
 <body>
-    <div class="main" style="margin-left: 0; width: 100%;">
-        <div class="card maintenance-container">
-            <div class="maintenance-icon">[Tools]</div>
-            <h1>Under Maintenance</h1>
-            <p>The system is currently undergoing scheduled maintenance.</p>
-            <p>Please check back later.</p>
-            <p class="text-muted" style="margin-top: 30px; color: var(--text-muted);">- Smart Attendance Team</p>
-        </div>
+    <div class="maintenance-container">
+        <div class="maintenance-icon">🔧</div>
+        <h1>Under Maintenance</h1>
+        <p>The system is currently undergoing scheduled maintenance.</p>
+        <p>Please check back later.</p>
+        <p style="margin-top: 30px; color: var(--text-muted); font-size: 13px;">— Smart Attendance Team</p>
     </div>
 </body>
 </html>

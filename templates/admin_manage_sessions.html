@@ -1,126 +1,38 @@
-<!-- admin_manage_sessions.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Admin - Manage Sessions</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
+<!-- templates/admin_manage_sessions.html -->
+{% extends "base.html" %}
+{% block title %}Manage Sessions{% endblock %}
+{% block header %}📊 Manage All Sessions{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
+{% block content %}
+<div class="card">
+    <h2>All Sessions</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead>
+                <tr><th>ID</th><th>Subject</th><th>Start</th><th>End</th>
+                    <th>Duration</th><th>Attendance</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+                {% for sess in sessions %}
+                <tr>
+                    <td><code>{{ sess.session_id }}</code></td>
+                    <td><span class="badge badge-primary">{{ sess.subject }}</span></td>
+                    <td>{{ sess.start_time.strftime('%Y-%m-%d %H:%M') if sess.start_time else 'N/A' }}</td>
+                    <td>{{ sess.end_time.strftime('%H:%M') if sess.end_time else 'N/A' }}</td>
+                    <td>{{ sess.duration }} min</td>
+                    <td><span class="badge badge-info">{{ sess.attendance_count }} students</span></td>
+                    <td>{% if sess.end_time and sess.end_time > now %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-danger">Expired</span>{% endif %}</td>
+                    <td class="action-buttons">
+                        <a href="/admin/view_session/{{ sess.session_id }}"><button class="btn-view btn-small">View</button></a>
+                        <a href="/admin/delete_session/{{ sess.session_id }}" onclick="return confirm('Delete this session?')"><button class="btn-delete btn-small">Delete</button></a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-</button>
-
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty">Manage Faculty</a>
-        <a href="/admin/manage_students">Manage Students</a>
-        <a href="/admin/manage_sessions" class="active">Manage Sessions</a>
-        <a href="/admin/system_settings">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">All Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
+    {% if sessions|length == 0 %}
+    <div class="alert alert-warning" style="text-align:center;">No sessions created yet.</div>
+    {% endif %}
 </div>
-
-<div class="main">
-    <div class="header" style="background: linear-gradient(135deg, var(--danger), var(--danger-dark));">
-        Manage All Sessions
-    </div>
-
-    <div class="card">
-        <h2>All Sessions</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead>
-                    <tr>
-                        <th>Session ID</th><th>Subject</th><th>Start Time</th><th>End Time</th><th>Duration</th><th>Attendance</th><th>Status</th><th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for session in sessions %}
-                    <tr>
-                        <td><code>{{ session.session_id }}</code></td>
-                        <td><span class="badge badge-primary">{{ session.subject }}</span></td>
-                        <td>{{ session.start_time.strftime('%Y-%m-%d %H:%M') if session.start_time else 'N/A' }}</td>
-                        <td>{{ session.end_time.strftime('%H:%M') if session.end_time else 'N/A' }}</td>
-                        <td>{{ session.duration }} min</td>
-                        <td><span class="badge badge-info">{{ session.attendance_count }} students</span></td>
-                        <td>
-                            {% if session.end_time and session.end_time > now %}
-                                <span class="badge badge-success">Active</span>
-                            {% else %}
-                                <span class="badge badge-danger">Expired</span>
-                            {% endif %}
-                        </td>
-                        <td class="action-buttons">
-                            <a href="/admin/view_session/{{ session.session_id }}"><button class="btn-small" style="background: linear-gradient(135deg, var(--info), var(--info-dark));">View</button></a>
-                            <a href="/admin/delete_session/{{ session.session_id }}" onclick="return confirm('Delete this session?')"><button class="btn-small" style="background: linear-gradient(135deg, var(--danger), var(--danger-dark));">Delete</button></a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% if sessions|length == 0 %}
-        <div class="alert alert-warning" style="text-align:center;">No sessions created yet.</div>
-        {% endif %}
-    </div>
-</div>
-
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+{% endblock %}

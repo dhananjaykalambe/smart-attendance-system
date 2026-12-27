@@ -1,203 +1,442 @@
-<!-- admin_manage_students.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Admin - Manage Students</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<!-- templates/admin_manage_students.html -->
+{% extends "base.html" %}
+{% block title %}Manage Students{% endblock %}
+{% block header %}Manage Students{% endblock %}
+
+{% block extra_css %}
 <style>
-    .export-bottom { text-align: right; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color); }
-    .btn-export { background: linear-gradient(135deg, var(--success), var(--success-dark)); padding: 10px 25px; width: auto; }
-    .btn-export:hover { transform: translateY(-2px); }
-    .stats-grid-full { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-top: 15px; }
-    .stat-card-branch { padding: 20px; border-radius: var(--radius-lg); text-align: center; color: white; transition: var(--transition); }
-    .stat-card-branch:hover { transform: translateY(-3px); }
-    .branch-cse { background: linear-gradient(135deg, var(--primary), var(--primary-light)); }
-    .branch-it { background: linear-gradient(135deg, var(--info), var(--info-dark)); }
-    .branch-ece { background: linear-gradient(135deg, var(--success), var(--success-dark)); }
-    .branch-mech { background: linear-gradient(135deg, var(--warning), var(--warning-dark)); }
-    .branch-ce { background: linear-gradient(135deg, #6f42c1, #8b5cf6); }
-    .search-box { margin-bottom: 20px; padding: 15px; background: var(--light); border-radius: var(--radius-md); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 1px solid var(--border-color); }
-    .search-box input { width: 200px; margin: 0; }
-    .search-box select { width: 130px; margin: 0; }
-    .search-box button { width: auto; margin: 0; padding: 10px 20px; }
-    .stat-card-branch h3 { font-size: 2rem; margin-bottom: 5px; }
+    .camera-frame {
+        width: 100%; max-width: 280px; height: 210px; margin: 12px auto;
+        border-radius: var(--radius-md); background: var(--dark);
+        overflow: hidden; position: relative; border: 2px solid var(--primary);
+    }
+    .camera-frame video { width: 100%; height: 100%; object-fit: cover; }
+    .camera-frame .cam-placeholder {
+        position: absolute; inset: 0; display: flex; align-items: center;
+        justify-content: center; color: rgba(255,255,255,0.5); font-size: 13px;
+        text-align: center; padding: 16px;
+    }
+    .camera-frame.streaming .cam-placeholder { display: none; }
+
+    .modal-overlay {
+        position: fixed; inset: 0; background: rgba(15,23,42,0.65);
+        display: none; align-items: center; justify-content: center;
+        z-index: 10000; padding: 20px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-box {
+        background: var(--card-bg); border-radius: var(--radius-lg);
+        max-width: 460px; width: 100%; padding: 22px;
+        box-shadow: var(--shadow-xl); max-height: 90vh; overflow-y: auto;
+    }
+    .modal-box h3 { margin-bottom: 6px; color: var(--primary-dark); }
+    .modal-sub { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 10px; }
+
+    .progress-steps { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }
+    .progress-steps .step { width: 36px; height: 5px; border-radius: 3px; background: var(--gray-light); }
+    .progress-steps .step.done { background: var(--success); }
+
+    .upload-area {
+        border: 2px dashed var(--info); border-radius: var(--radius-md);
+        padding: 12px; text-align: center; background: var(--info-soft);
+        cursor: pointer; margin-top: 8px;
+    }
+    .upload-area:hover { background: var(--light); border-color: var(--primary); }
+    .upload-area input { display: none; }
+    .upload-area .u-title { font-weight: 600; color: var(--info-dark); font-size: 13px; }
+    .upload-area .u-sub { font-size: 11px; color: var(--text-muted); }
+
+    .status-msg {
+        padding: 10px; border-radius: 6px; margin-top: 10px;
+        display: none; font-size: 13px;
+    }
+    .status-msg.show { display: block; }
+    .status-msg.info { background: var(--info-soft); color: var(--info-dark); border-left: 4px solid var(--info); }
+    .status-msg.success { background: var(--success-soft); color: var(--success-dark); border-left: 4px solid var(--success); }
+    .status-msg.error { background: var(--danger-soft); color: var(--danger-dark); border-left: 4px solid var(--danger); }
+
+    .debug-box {
+        background: #0f172a; color: #e2e8f0; padding: 10px 14px;
+        border-radius: var(--radius-sm); font-family: monospace; font-size: 11px;
+        margin-top: 10px; display: none; word-break: break-all; max-height: 120px;
+        overflow-y: auto; border-left: 3px solid var(--warning);
+    }
+
+    .face-badge {
+        display: inline-block; padding: 2px 9px; border-radius: 20px;
+        font-size: 10.5px; font-weight: 700;
+    }
+    .face-badge.yes { background: var(--success-soft); color: var(--success-dark); }
+    .face-badge.no { background: var(--warning-soft); color: var(--warning-dark); }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
+<div class="card">
+    <h2>Add New Student</h2>
+    <form method="POST" action="/admin/add_student">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-row">
+            <div class="form-group"><label>Roll Number *</label><input type="text" name="roll_no" required></div>
+            <div class="form-group"><label>Full Name *</label><input type="text" name="name" required></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Branch *</label>
+                <select name="branch" required>
+                    <option value="">Select Branch</option>
+                    <option value="CSE">CSE</option><option value="IT">IT</option>
+                    <option value="ECE">ECE</option><option value="ME">ME</option><option value="CE">CE</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Email</label><input type="email" name="email"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Year *</label>
+                <select name="year">
+                    <option value="1">1st Year</option><option value="2">2nd Year</option>
+                    <option value="3" selected>3rd Year</option><option value="4">4th Year</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Semester *</label>
+                <select name="semester">
+                    <option value="1">Sem 1</option><option value="2">Sem 2</option><option value="3">Sem 3</option>
+                    <option value="4">Sem 4</option><option value="5">Sem 5</option><option value="6" selected>Sem 6</option>
+                    <option value="7">Sem 7</option><option value="8">Sem 8</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="success">Add Student</button>
+    </form>
+</div>
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+<div class="card">
+    <h2>Bulk Upload</h2>
+    <form method="POST" action="/admin/bulk_upload_students" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-row">
+            <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+            <button type="submit" class="success" style="width:auto;">Upload</button>
+        </div>
+    </form>
+</div>
 
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
+<div class="card">
+    <h2>Student List</h2>
+    <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Search by Roll No, Name...">
+        <select id="branchFilter">
+            <option value="">All Branches</option>
+            {% for b in branch_counts.keys() %}
+            <option value="{{ b }}">{{ b }}</option>
+            {% endfor %}
+        </select>
+        <select id="yearFilter">
+            <option value="">All Years</option>
+            <option value="1">1st Year</option><option value="2">2nd Year</option>
+            <option value="3">3rd Year</option><option value="4">4th Year</option>
+        </select>
+        <button onclick="searchStudent()">Search</button>
+        <button onclick="clearSearch()" style="background: var(--gray);">Clear</button>
     </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty">Manage Faculty</a>
-        <a href="/admin/manage_students" class="active">Manage Students</a>
-        <a href="/admin/manage_sessions">Manage Sessions</a>
-        <a href="/admin/system_settings">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
+    <div class="table-container">
+        <table style="width:100%" id="studentTable">
+            <thead>
+                <tr>
+                    <th>Roll</th><th>Name</th><th>Branch</th><th>Email</th>
+                    <th>Year</th><th>Sem</th><th>Face</th><th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for student in students %}
+                <tr>
+                    <td><strong>{{ student.roll_no }}</strong></td>
+                    <td>{{ student.name }}</td>
+                    <td><span class="badge badge-primary">{{ student.branch }}</span></td>
+                    <td>{{ student.email or 'N/A' }}</td>
+                    <td>{% if student.year == 1 %}1st{% elif student.year == 2 %}2nd{% elif student.year == 3 %}3rd{% else %}4th{% endif %} Year</td>
+                    <td>Sem {{ student.semester or 6 }}</td>
+                    <td>
+                        {% if student.has_face %}
+                        <span class="face-badge yes">Enrolled</span>
+                        {% else %}
+                        <span class="face-badge no">Not Enrolled</span>
+                        {% endif %}
+                    </td>
+                    <td class="action-buttons">
+                        <button type="button" class="btn-small success" onclick="openFaceModal('{{ student.roll_no }}', '{{ student.name }}')">
+                            Face
+                        </button>
+                        <a href="/admin/edit_student/{{ student.roll_no }}"><button class="btn-edit btn-small">Edit</button></a>
+                        <a href="/admin/delete_student/{{ student.roll_no }}" onclick="return confirm('Delete this student?')"><button class="btn-delete btn-small">Delete</button></a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">All Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
+    <div style="text-align:right; margin-top:20px;">
+        <a href="/export_students_pdf"><button class="success" style="width:auto;">Export Student List PDF</button></a>
     </div>
 </div>
 
-<div class="main">
-    <div class="header" style="background: linear-gradient(135deg, var(--danger), var(--danger-dark));">
-        Manage Students
+<div class="card">
+    <h2>Student Statistics</h2>
+    <div class="stats-grid-4">
+        {% for b, count in branch_counts.items() %}
+        <div class="stat-card primary"><h3>{{ count }}</h3><p>{{ b }}</p></div>
+        {% endfor %}
+        <div class="stat-card info"><h3>{{ students|length }}</h3><p>Total Students</p></div>
     </div>
+</div>
 
-    <div class="card">
-        <h2>Add New Student</h2>
-        <form method="POST" action="/admin/add_student">
-            <div class="form-row">
-                <div class="form-group"><label>Roll Number *</label><input type="text" name="roll_no" placeholder="e.g., CS011" required></div>
-                <div class="form-group"><label>Full Name *</label><input type="text" name="name" placeholder="Full Name" required></div>
-            </div>
-            <div class="form-row">
-                <div class="form-group"><label>Branch *</label><select name="branch" required><option value="">Select Branch</option><option value="CSE">CSE</option><option value="IT">IT</option><option value="ECE">ECE</option><option value="ME">ME</option><option value="CE">CE</option></select></div>
-                <div class="form-group"><label>Email</label><input type="email" name="email" placeholder="student@example.com"></div>
-            </div>
-            <div class="form-row">
-                <div class="form-group"><label>Year *</label><select name="year"><option value="1">1st Year</option><option value="2">2nd Year</option><option value="3" selected>3rd Year</option><option value="4">4th Year</option></select></div>
-                <div class="form-group"><label>Semester *</label><select name="semester"><option value="1">Sem 1</option><option value="2">Sem 2</option><option value="3">Sem 3</option><option value="4">Sem 4</option><option value="5">Sem 5</option><option value="6" selected>Sem 6</option><option value="7">Sem 7</option><option value="8">Sem 8</option></select></div>
-            </div>
-            <button type="submit" class="success">Add Student</button>
-        </form>
-    </div>
+<div class="modal-overlay" id="faceModal">
+    <div class="modal-box">
+        <h3 id="modalTitle">Enroll Face</h3>
+        <div class="modal-sub" id="modalSubtitle"></div>
 
-    <div class="card">
-        <h2>Student List</h2>
-        <div class="search-box">
-            <input type="text" id="searchInput" placeholder="Search by Roll No, Name...">
-            <select id="branchFilter"><option value="">All Branches</option><option value="CSE">CSE</option><option value="IT">IT</option><option value="ECE">ECE</option><option value="ME">ME</option><option value="CE">CE</option></select>
-            <select id="yearFilter"><option value="">All Years</option><option value="1">1st Year</option><option value="2">2nd Year</option><option value="3">3rd Year</option><option value="4">4th Year</option></select>
-            <button onclick="searchStudent()">Search</button>
-            <button onclick="clearSearch()" style="background: var(--gray);">Clear</button>
+        <div class="camera-frame" id="cameraFrame">
+            <video id="video" autoplay playsinline muted></video>
+            <div class="cam-placeholder">Click Start Camera</div>
         </div>
-        <div class="table-container">
-            <table style="width:100%" id="studentTable">
-                <thead>
-                    <tr>
-                        <th>Roll No</th><th>Name</th><th>Branch</th><th>Email</th><th>Year</th><th>Sem</th><th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for student in students %}
-                    <tr>
-                        <td><strong>{{ student.roll_no }}</strong></td>
-                        <td>{{ student.name }}</td>
-                        <td><span class="badge badge-primary">{{ student.branch }}</span></td>
-                        <td>{{ student.email or 'N/A' }}</td>
-                        <td>{% if student.year == 1 %}1st{% elif student.year == 2 %}2nd{% elif student.year == 3 %}3rd{% else %}4th{% endif %} Year</td>
-                        <td>Sem {{ student.semester or 6 }}</td>
-                        <td class="action-buttons">
-                            <a href="/admin/edit_student/{{ student.roll_no }}"><button class="btn-edit">Edit</button></a>
-                            <a href="/admin/delete_student/{{ student.roll_no }}" onclick="return confirm('Delete this student?')"><button class="btn-delete">Delete</button></a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <div class="export-bottom">
-            <button onclick="exportStudentList()" class="btn-export">Export Student List as PDF</button>
-        </div>
-    </div>
 
-    <div class="card">
-        <h2>Student Statistics</h2>
-        <div class="stats-grid-full">
-            {% set cse = students|selectattr('branch', 'equalto', 'CSE')|list|length %}
-            <div class="stat-card-branch branch-cse"><h3>{{ cse }}</h3><p>CSE</p></div>
-            {% set it = students|selectattr('branch', 'equalto', 'IT')|list|length %}
-            <div class="stat-card-branch branch-it"><h3>{{ it }}</h3><p>IT</p></div>
-            {% set ece = students|selectattr('branch', 'equalto', 'ECE')|list|length %}
-            <div class="stat-card-branch branch-ece"><h3>{{ ece }}</h3><p>ECE</p></div>
-            {% set me = students|selectattr('branch', 'in', ['ME', 'MECH'])|list|length %}
-            <div class="stat-card-branch branch-mech"><h3>{{ me }}</h3><p>ME</p></div>
-            {% set ce = students|selectattr('branch', 'in', ['CE', 'CIVIL'])|list|length %}
-            <div class="stat-card-branch branch-ce"><h3>{{ ce }}</h3><p>CE</p></div>
+        <div class="progress-steps">
+            <div class="step" id="step1"></div>
+            <div class="step" id="step2"></div>
+            <div class="step" id="step3"></div>
         </div>
-        <div style="margin-top:15px; padding:15px; background: var(--primary-soft); border-radius: var(--radius-lg); text-align:center;">
-            <strong>Total Students: {{ students|length }}</strong>
+
+        <div style="text-align: center; margin-top: 8px;">
+            <button type="button" id="startBtn" onclick="startCamera()" class="success" style="width:auto; padding:8px 18px;">Start Camera</button>
+            <button type="button" id="captureBtn" onclick="captureAndEnroll()" class="success" style="width:auto; padding:8px 18px; display:none;">Capture &amp; Enroll (Live)</button>
+            <button type="button" id="stopBtn" onclick="stopCamera()" class="success" style="width:auto; padding:8px 18px; background: var(--gray); display:none;">Stop</button>
         </div>
+
+        <div class="upload-area" onclick="document.getElementById('photoInput').click()">
+            <input type="file" id="photoInput" accept="image/*" onchange="uploadPhoto(this)">
+            <div class="u-title">Or upload a photo</div>
+            <div class="u-sub">JPG / PNG — clear face only</div>
+        </div>
+
+        <div style="text-align: center; margin-top: 10px;">
+            <button type="button" onclick="deleteFace()" class="danger" style="width:auto; padding:6px 16px;">Remove Face</button>
+            <button type="button" onclick="closeModal()" style="width:auto; padding:6px 16px; background: var(--gray);">Close</button>
+        </div>
+
+        <div class="status-msg" id="statusMsg"></div>
+        <div class="debug-box" id="debugBox"></div>
     </div>
 </div>
 
 <script>
-    function searchStudent() {
-        let input = document.getElementById('searchInput').value.toLowerCase();
-        let branch = document.getElementById('branchFilter').value.toLowerCase();
-        let year = document.getElementById('yearFilter').value;
-        let rows = document.getElementById('studentTable').getElementsByTagName('tr');
-        for (let i = 1; i < rows.length; i++) {
-            let row = rows[i];
-            let text = row.innerText.toLowerCase();
-            let rowBranch = row.cells[2]?.innerText.toLowerCase() || '';
-            let rowYear = row.cells[4]?.innerText.toLowerCase() || '';
-            let matchesSearch = text.includes(input);
-            let matchesBranch = branch === '' || rowBranch.includes(branch);
-            let matchesYear = year === '' || rowYear.includes(year);
-            row.style.display = (matchesSearch && matchesBranch && matchesYear) ? '' : 'none';
-        }
-    }
-    function clearSearch() { document.getElementById('searchInput').value = ''; document.getElementById('branchFilter').value = ''; document.getElementById('yearFilter').value = ''; searchStudent(); }
-    function exportStudentList() { window.location.href = '/export_students_pdf'; }
-</script>
+const ENROLL_URL_BASE = '{{ enroll_url_base or "/admin/face_enroll" }}';
+const CSRF_TOKEN = '{{ csrf_token() }}';
+let stream = null;
+let currentRoll = null;
 
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
+function openFaceModal(rollNo, name) {
+    currentRoll = rollNo;
+    document.getElementById('modalTitle').textContent = 'Face Enrollment: ' + name;
+    document.getElementById('modalSubtitle').textContent = 'Student Roll: ' + rollNo;
+    document.getElementById('faceModal').classList.add('active');
+    document.getElementById('startBtn').style.display = 'inline-block';
+    document.getElementById('captureBtn').style.display = 'none';
+    document.getElementById('stopBtn').style.display = 'none';
+    document.querySelectorAll('.progress-steps .step').forEach(s => s.classList.remove('done'));
+    hideStatus();
+}
+
+function closeModal() {
+    stopCamera();
+    document.getElementById('faceModal').classList.remove('active');
+    currentRoll = null;
+}
+
+async function startCamera() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: 640, height: 480 }, audio: false
+        });
+        document.getElementById('video').srcObject = stream;
+        await document.getElementById('video').play();
+        await new Promise(r => setTimeout(r, 300));
+
+        document.getElementById('cameraFrame').classList.add('streaming');
+        document.getElementById('startBtn').style.display = 'none';
+        document.getElementById('captureBtn').style.display = 'inline-block';
+        document.getElementById('stopBtn').style.display = 'inline-block';
+        showStatus('Camera active. Click Capture to enroll.', 'info');
+    } catch (e) {
+        showStatus('Camera access denied: ' + e.message, 'error');
     }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
+}
+
+function stopCamera() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    const v = document.getElementById('video');
+    if (v) v.srcObject = null;
+    const cf = document.getElementById('cameraFrame');
+    if (cf) cf.classList.remove('streaming');
+    document.getElementById('startBtn').style.display = 'inline-block';
+    document.getElementById('captureBtn').style.display = 'none';
+    document.getElementById('stopBtn').style.display = 'none';
+    document.querySelectorAll('.progress-steps .step').forEach(s => s.classList.remove('done'));
+}
+
+function showStatus(msg, type) {
+    const el = document.getElementById('statusMsg');
+    el.textContent = msg;
+    el.className = 'status-msg show ' + type;
+}
+
+function hideStatus() {
+    const el = document.getElementById('statusMsg');
+    el.className = 'status-msg';
+    el.textContent = '';
+    const dbg = document.getElementById('debugBox');
+    if (dbg) { dbg.style.display = 'none'; dbg.textContent = ''; }
+}
+
+function showDebug(text) {
+    const el = document.getElementById('debugBox');
+    if (!el) return;
+    el.style.display = 'block';
+    el.textContent = text;
+}
+
+async function captureOneFrame() {
+    const video = document.getElementById('video');
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    return new Promise(resolve => canvas.toBlob(b => resolve(b), 'image/jpeg', 0.85));
+}
+
+async function captureAndEnroll() {
+    const video = document.getElementById('video');
+    if (!video.srcObject) {
+        showStatus('Please start the camera first.', 'error');
+        return;
     }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
+
+    const frames = [];
+    for (let i = 0; i < 3; i++) {
+        frames.push(await captureOneFrame());
+        const el = document.getElementById('step' + (i + 1));
+        if (el) el.classList.add('done');
+        showStatus('Captured frame ' + (i + 1) + ' / 3...', 'info');
+        if (i < 2) await new Promise(r => setTimeout(r, 700));
+    }
+
+    document.getElementById('captureBtn').disabled = true;
+    document.getElementById('captureBtn').textContent = 'Enrolling...';
+    showStatus('Sending frames to server...', 'info');
+
+    const fd = new FormData();
+    fd.append('csrf_token', CSRF_TOKEN);
+    frames.forEach((blob, i) => fd.append('frames', blob, `frame${i+1}.jpg`));
+
+    try {
+        const resp = await fetch(ENROLL_URL_BASE + '/' + currentRoll, {
+            method: 'POST', body: fd, credentials: 'same-origin'
+        });
+        const rawText = await resp.text();
+        console.log('Response:', resp.status, rawText);
+
+        let data;
+        try {
+            data = JSON.parse(rawText);
+        } catch (e) {
+            showStatus('Server error (' + resp.status + '). See debug box.', 'error');
+            showDebug('HTTP ' + resp.status + '\n\n' + rawText.substring(0, 400));
+            document.getElementById('captureBtn').disabled = false;
+            document.getElementById('captureBtn').textContent = 'Capture & Enroll (Live)';
+            return;
+        }
+
+        if (data.ok) {
+            showStatus('Face enrolled successfully!', 'success');
+            setTimeout(() => { closeModal(); location.reload(); }, 1500);
+        } else {
+            showStatus('Error: ' + (data.error || 'Unknown'), 'error');
+            document.getElementById('captureBtn').disabled = false;
+            document.getElementById('captureBtn').textContent = 'Capture & Enroll (Live)';
+            document.querySelectorAll('.progress-steps .step').forEach(s => s.classList.remove('done'));
+        }
+    } catch (e) {
+        showStatus('Network error: ' + e.message, 'error');
+        document.getElementById('captureBtn').disabled = false;
+        document.getElementById('captureBtn').textContent = 'Capture & Enroll (Live)';
+    }
+}
+
+async function uploadPhoto(input) {
+    if (!input.files || !input.files[0]) return;
+    const fd = new FormData();
+    fd.append('csrf_token', CSRF_TOKEN);
+    fd.append('photo', input.files[0]);
+    showStatus('Uploading photo...', 'info');
+    try {
+        const resp = await fetch(ENROLL_URL_BASE + '/' + currentRoll, {
+            method: 'POST', body: fd, credentials: 'same-origin'
+        });
+        const rawText = await resp.text();
+        console.log('Upload response:', resp.status, rawText);
+
+        let data;
+        try {
+            data = JSON.parse(rawText);
+        } catch (e) {
+            showStatus('Server error (' + resp.status + '). See debug box.', 'error');
+            showDebug('HTTP ' + resp.status + '\n\n' + rawText.substring(0, 400));
+            return;
+        }
+
+        if (data.ok) {
+            showStatus('Face enrolled successfully (upload)!', 'success');
+            setTimeout(() => { closeModal(); location.reload(); }, 1500);
+        } else {
+            showStatus('Error: ' + (data.error || 'Unknown'), 'error');
+        }
+    } catch (e) {
+        showStatus('Network error: ' + e.message, 'error');
+    }
+}
+
+async function deleteFace() {
+    if (!currentRoll) return;
+    if (!confirm('Remove face enrollment for ' + currentRoll + '?')) return;
+    const fd = new FormData();
+    fd.append('csrf_token', CSRF_TOKEN);
+    try {
+        const resp = await fetch(ENROLL_URL_BASE + '/' + currentRoll + '/delete', {
+            method: 'POST', body: fd, credentials: 'same-origin'
+        });
+        const data = await resp.json();
+        if (data.ok) { showStatus('Face removed.', 'success'); setTimeout(() => { closeModal(); location.reload(); }, 800); }
+        else showStatus('Delete failed', 'error');
+    } catch (e) { showStatus('Network error: ' + e.message, 'error'); }
+}
+
+function searchStudent() {
+    const input = document.getElementById('searchInput').value.toLowerCase();
+    const branch = document.getElementById('branchFilter').value.toLowerCase();
+    const year = document.getElementById('yearFilter').value;
+    const rows = document.getElementById('studentTable').getElementsByTagName('tr');
+    for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        const text = row.innerText.toLowerCase();
+        const rowBranch = row.cells[2]?.innerText.toLowerCase() || '';
+        const rowYear = row.cells[4]?.innerText.toLowerCase() || '';
+        row.style.display = (text.includes(input) && (branch === '' || rowBranch.includes(branch)) && (year === '' || rowYear.includes(year))) ? '' : 'none';
+    }
+}
+function clearSearch() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('branchFilter').value = '';
+    document.getElementById('yearFilter').value = '';
+    searchStudent();
+}
 </script>
-</body>
-</html>
+{% endblock %}

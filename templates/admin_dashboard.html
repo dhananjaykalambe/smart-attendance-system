@@ -1,139 +1,176 @@
-<!-- admin_dashboard.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Admin Dashboard</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
+<!-- templates/admin_dashboard.html -->
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block header %}Welcome, {{ name }}! | Admin Dashboard{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard" {% if request.path == '/admin_dashboard' %}class="active"{% endif %}>Admin Dashboard</a>
-        <a href="/admin/manage_faculty" {% if request.path == '/admin/manage_faculty' %}class="active"{% endif %}>Manage Faculty</a>
-        <a href="/admin/manage_students" {% if request.path == '/admin/manage_students' %}class="active"{% endif %}>Manage Students</a>
-        <a href="/admin/manage_sessions" {% if request.path == '/admin/manage_sessions' %}class="active"{% endif %}>Manage Sessions</a>
-        <a href="/admin/system_settings" {% if request.path == '/admin/system_settings' %}class="active"{% endif %}>System Settings</a>
-        <a href="/admin/change_password" {% if request.path == '/admin/change_password' %}class="active"{% endif %}>Change Password</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance" {% if request.path == '/attendance' %}class="active"{% endif %}>All Attendance</a>
-        <a href="/subject_details" {% if request.path == '/subject_details' %}class="active"{% endif %}>Subjects</a>
-        <a href="/about" {% if request.path == '/about' %}class="active"{% endif %}>About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
+{% if audit_view %}
+<!-- ============ AUDIT CHAIN VIEW ============ -->
+<div class="audit-status {{ 'valid' if chain_verify.valid else 'broken' }}">
+    <span class="audit-icon">{{ '✅' if chain_verify.valid else '❌' }}</span>
+    <div>
+        <strong>{{ 'Chain intact' if chain_verify.valid else 'Chain BROKEN' }}</strong>
+        — {{ chain_verify.count }} entries verified
+        {% if chain_verify.broken_at %}
+        (broken at entry #{{ chain_verify.broken_at }})
+        {% endif %}
     </div>
 </div>
 
-<div class="main">
-    <div class="header" style="background:linear-gradient(135deg, var(--danger), var(--danger-dark));">Welcome, {{ name }}! | Admin Dashboard</div>
+<form method="POST" action="/admin/audit_chain/verify" style="margin-bottom:20px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="success" style="width:auto;">🔍 Verify Chain Now</button>
+</form>
 
-    <div class="stats-grid">
-        <div class="stat-card primary"><h3>{{ stats.total_students }}</h3><p>Total Students</p></div>
-        <div class="stat-card info"><h3>{{ stats.total_faculty }}</h3><p>Total Faculty</p></div>
-        <div class="stat-card success"><h3>{{ stats.total_sessions }}</h3><p>Total Sessions</p></div>
-        <div class="stat-card warning"><h3>{{ stats.total_attendance }}</h3><p>Attendance Records</p></div>
+<div class="card">
+    <h2>Chain Statistics</h2>
+    <div class="stats-grid-4">
+        <div class="stat-card primary"><h3>{{ chain_stats.count }}</h3><p>Total Entries</p></div>
+        <div class="stat-card info"><h3>#{{ chain_stats.last_seq }}</h3><p>Last Sequence</p></div>
     </div>
+    <p style="font-family:monospace; font-size:11px; color:var(--text-muted);">
+        Last hash: <span class="audit-hash">{{ chain_stats.last_hash[:32] }}...</span>
+    </p>
+</div>
 
-    <div class="card">
-        <h2>Notice Board</h2>
-        <form method="POST" action="/admin/add_notice" style="margin-bottom: 20px;">
-            <div class="form-grid">
-                <input type="text" name="title" placeholder="Notice Title" required>
-                <textarea name="content" placeholder="Notice Content" rows="2" required></textarea>
-                <button type="submit" class="success" style="width: auto;">Add Notice</button>
-            </div>
-        </form>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead><tr><th>Title</th><th>Content</th><th>Date</th><th>Author</th><th>Action</th></tr></thead>
-                <tbody>
-                    {% for notice in notices %}
-                    <tr>
-                        <td><strong>{{ notice.title }}</strong></td>
-                        <td>{{ notice.content[:50] }}{% if notice.content|length > 50 %}...{% endif %}</td>
-                        <td>{{ notice.created_at.strftime('%d %b %Y') if notice.created_at else 'N/A' }}</td>
-                        <td>{{ notice.author }}</td>
-                        <td><a href="/admin/delete_notice/{{ notice._id }}" onclick="return confirm('Delete this notice?')"><button class="danger btn-small">Delete</button></a></td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+<div class="card">
+    <h2>Recent Entries</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Seq</th><th>Action</th><th>Details</th><th>Actor</th><th>Time</th><th>Hash</th></tr></thead>
+            <tbody>
+                {% for e in chain_entries %}
+                <tr>
+                    <td><strong>#{{ e.seq }}</strong></td>
+                    <td>{{ e.action }}</td>
+                    <td>{{ e.details[:40] }}{% if e.details|length > 40 %}...{% endif %}</td>
+                    <td>{{ e.actor }}</td>
+                    <td>{{ e.timestamp.strftime('%d %b %H:%M:%S') if e.timestamp else '' }}</td>
+                    <td><span class="audit-hash">{{ e.hash[:12] }}...</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% elif risk_view %}
+<!-- ============ RISK DASHBOARD VIEW ============ -->
+<div class="stats-grid-4">
+    <div class="stat-card danger"><h3>{{ risk_counts.high }}</h3><p>High Risk</p></div>
+    <div class="stat-card warning"><h3>{{ risk_counts.medium }}</h3><p>Medium Risk</p></div>
+    <div class="stat-card success"><h3>{{ risk_counts.low }}</h3><p>Low Risk</p></div>
+    <div class="stat-card primary"><h3>{{ risk_counts.total }}</h3><p>Total Students</p></div>
+</div>
+
+<div class="card">
+    <h2>🧠 Risk Prediction — All Students</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Roll</th><th>Name</th><th>%</th><th>Risk</th><th>Need</th><th>Message</th></tr></thead>
+            <tbody>
+                {% for r in risk_summary %}
+                <tr>
+                    <td><strong>{{ r.student_id }}</strong></td>
+                    <td>{{ r.student_name }}</td>
+                    <td>{{ r.overall_percentage }}%</td>
+                    <td><span class="risk-badge {{ r.risk_level }}">{{ r.risk_level }}</span></td>
+                    <td>{{ r.sessions_needed }}</td>
+                    <td style="text-align:left; font-size:12px;">{{ r.message }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- ============ MAIN DASHBOARD VIEW ============ -->
+
+<div class="stats-grid-4">
+    <div class="stat-card primary"><h3>{{ stats.total_students }}</h3><p>Total Students</p></div>
+    <div class="stat-card info"><h3>{{ stats.total_faculty }}</h3><p>Total Faculty</p></div>
+    <div class="stat-card success"><h3>{{ stats.total_sessions }}</h3><p>Total Sessions</p></div>
+    <div class="stat-card warning"><h3>{{ stats.total_attendance }}</h3><p>Attendance Records</p></div>
+</div>
+
+<div class="stats-grid-4">
+    <div class="stat-card danger"><h3>{{ risk_counts.high }}</h3><p>At-Risk Students</p></div>
+    <div class="stat-card warning"><h3>{{ leave_pending }}</h3><p>Pending Leaves</p></div>
+    <div class="stat-card info"><h3>{{ reports_open }}</h3><p>Open Reports</p></div>
+    <div class="stat-card success"><h3>{{ chain_verify.count }}</h3><p>Audit Entries</p></div>
+</div>
+
+<div class="card">
+    <h2>Notice Board</h2>
+    <form method="POST" action="/admin/add_notice" style="margin-bottom:20px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+            <input type="text" name="title" placeholder="Notice Title" required>
+            <textarea name="content" placeholder="Notice Content" rows="2" required></textarea>
+            <button type="submit" class="success" style="width:auto;">Add Notice</button>
         </div>
+    </form>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Title</th><th>Content</th><th>Date</th><th>Author</th><th>Action</th></tr></thead>
+            <tbody>
+                {% for notice in notices %}
+                <tr>
+                    <td><strong>{{ notice.title }}</strong></td>
+                    <td>{{ notice.content[:50] }}{% if notice.content|length > 50 %}...{% endif %}</td>
+                    <td>{{ notice.created_at.strftime('%d %b %Y') if notice.created_at else 'N/A' }}</td>
+                    <td>{{ notice.author }}</td>
+                    <td><a href="/admin/delete_notice/{{ notice._id }}" onclick="return confirm('Delete?')"><button class="danger btn-small">Delete</button></a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
+</div>
 
-    <div class="card">
-        <h2>Recent Sessions</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead><tr><th>Session ID</th><th>Subject</th><th>Start Time</th><th>End Time</th><th>Status</th></tr></thead>
-                <tbody>
-                    {% for session in recent_sessions %}
-                    <tr>
-                        <td><code>{{ session.session_id }}</code></td>
-                        <td>{{ session.subject }}</td>
-                        <td>{{ session.start_time.strftime('%Y-%m-%d %H:%M') if session.start_time else 'N/A' }}</td>
-                        <td>{{ session.end_time.strftime('%H:%M') if session.end_time else 'N/A' }}</td>
-                        <td>{% if session.end_time and session.end_time > now %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-danger">Expired</span>{% endif %}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+<div class="card">
+    <h2>Recent Sessions</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Session</th><th>Subject</th><th>Start</th><th>End</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for sess in recent_sessions %}
+                <tr>
+                    <td><code>{{ sess.session_id }}</code></td>
+                    <td>{{ sess.subject }}</td>
+                    <td>{{ sess.start_time.strftime('%Y-%m-%d %H:%M') if sess.start_time else 'N/A' }}</td>
+                    <td>{{ sess.end_time.strftime('%H:%M') if sess.end_time else 'N/A' }}</td>
+                    <td>{% if sess.end_time and sess.end_time > now %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-danger">Expired</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2>🌱 Quick Stats</h2>
+    <div class="stats-grid-4">
+        <div class="green-metric-card">
+            <div class="metric-label">Cache Hit</div>
+            <div class="metric-value">{{ green_metrics.cache_hit_ratio_pct }}%</div>
+        </div>
+        <div class="green-metric-card">
+            <div class="metric-label">Est. Energy Saved</div>
+            <div class="metric-value">{{ green_metrics.estimated_wh_saved }} Wh</div>
+        </div>
+        <div class="audit-status {{ 'valid' if chain_verify.valid else 'broken' }}" style="margin:0; padding:14px;">
+            <span class="audit-icon">{{ '✅' if chain_verify.valid else '❌' }}</span>
+            <div><strong>{{ chain_verify.count }}</strong> audit entries</div>
+        </div>
+        <div class="stat-card warning" style="padding:14px;">
+            <h3 style="font-size:1.5rem;">{{ wellbeing_summary.total }}</h3>
+            <p>Check-ins (30d)</p>
         </div>
     </div>
 </div>
 
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+{% endif %}
+{% endblock %}

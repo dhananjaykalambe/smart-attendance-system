@@ -1,149 +1,36 @@
-<!-- subject_details.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Subject Details</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
+<!-- templates/subject_details.html -->
+{% extends "base.html" %}
+{% block title %}Subject Details{% endblock %}
+{% block header %}📚 B.Tech Computer Science & Engineering (Semester VI){% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
-
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    {% if session.role == 'faculty' %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/faculty_dashboard">Dashboard</a>
-        <a href="/create_session">Create Session</a>
-        <a href="/add_student">Manage Students</a>
-        <a href="/students_report">Reports</a>
-    </div>
-    {% elif session.role == 'admin' %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty">Manage Faculty</a>
-        <a href="/admin/manage_students">Manage Students</a>
-        <a href="/admin/manage_sessions">Manage Sessions</a>
-        <a href="/admin/system_settings">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
-    </div>
-    {% elif session.role == 'student' %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/student_dashboard">Dashboard</a>
-        <a href="/scan">Scan QR</a>
-    </div>
-    {% else %}
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/">Home</a>
-        <a href="/login">Login</a>
-    </div>
-    {% endif %}
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">Attendance</a>
-        <a href="/subject_details" class="active">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    {% if session.user_id %}
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
-    {% endif %}
-</div>
-
-<div class="main">
-    <div class="header" style="background: linear-gradient(135deg, var(--primary), var(--primary-light));">
-        B.Tech Computer Science & Engineering (Semester VI)
-    </div>
-
-    <div class="card">
-        <h2>Theory Subjects</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead>
-                    <tr>
-                        <th>Code</th><th>Subject Name</th><th>Faculty</th><th>Credits</th><th>Theory</th><th>Practical</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr><td><strong>CNS</strong></td><td>Cryptography & Network Security</td><td>Prof. Khadse</td><td>4</td><td>70</td><td>30</td></tr>
-                    <tr><td><strong>RM</strong></td><td>Research Methodology</td><td>Prof. Bhoyar</td><td>3</td><td>35</td><td>15</td></tr>
-                    <tr><td><strong>M.Com</strong></td><td>Mobile Computing</td><td>Prof. Katore</td><td>4</td><td>70</td><td>30</td></tr>
-                    <tr><td><strong>OE-2</strong></td><td>Open Elective-2</td><td>Prof. Moroliya</td><td>3</td><td>70</td><td>30</td></tr>
-                    <tr><td><strong>SFT</strong></td><td>Salesforce Technology</td><td>Prof. Jamthe</td><td>3</td><td>70</td><td>30</td></tr>
-                    <tr><td><strong>SEM</strong></td><td>Seminar</td><td>HOD</td><td>-</td><td>-</td><td>-</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>Laboratory Subjects</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead>
-                    <tr>
-                        <th>Code</th><th>Lab Name</th><th>Faculty</th><th>Credits</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr><td><strong>CNS-Lab</strong></td><td>Cryptography & Network Security</td><td>Prof. Khadse</td><td>2</td></tr>
-                    <tr><td><strong>Project Lab</strong></td><td>Industrial Project</td><td>Prof. Wnakhede</td><td>2</td></tr>
-                </tbody>
-            </table>
-        </div>
+{% block content %}
+<div class="card">
+    <h2>Theory Subjects</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Code</th><th>Subject Name</th><th>Faculty</th><th>Credits</th><th>Theory</th><th>Practical</th></tr></thead>
+            <tbody>
+                <tr><td><strong>CNS</strong></td><td>Cryptography & Network Security</td><td>Prof. Khadse</td><td>4</td><td>70</td><td>30</td></tr>
+                <tr><td><strong>RM</strong></td><td>Research Methodology</td><td>Prof. Bhoyar</td><td>3</td><td>35</td><td>15</td></tr>
+                <tr><td><strong>M.Com</strong></td><td>Mobile Computing</td><td>Prof. Katore</td><td>4</td><td>70</td><td>30</td></tr>
+                <tr><td><strong>OE-2</strong></td><td>Open Elective-2</td><td>Prof. Moroliya</td><td>3</td><td>70</td><td>30</td></tr>
+                <tr><td><strong>SFT</strong></td><td>Salesforce Technology</td><td>Prof. Jamthe</td><td>3</td><td>70</td><td>30</td></tr>
+                <tr><td><strong>SEM</strong></td><td>Seminar</td><td>HOD</td><td>-</td><td>-</td><td>-</td></tr>
+            </tbody>
+        </table>
     </div>
 </div>
 
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+<div class="card">
+    <h2>Laboratory Subjects</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Code</th><th>Lab Name</th><th>Faculty</th><th>Credits</th></tr></thead>
+            <tbody>
+                <tr><td><strong>CNS-Lab</strong></td><td>Cryptography & Network Security</td><td>Prof. Khadse</td><td>2</td></tr>
+                <tr><td><strong>Project Lab</strong></td><td>Industrial Project</td><td>Prof. Wnakhede</td><td>2</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

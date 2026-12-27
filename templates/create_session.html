@@ -1,311 +1,146 @@
-<!-- create_session.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Create Session</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<!-- templates/create_session.html -->
+{% extends "base.html" %}
+{% block title %}Create Session{% endblock %}
+
+{% block header %}Create New Attendance Session{% endblock %}
+
+{% block extra_css %}
 <style>
     .subject-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-        gap: 15px;
-        margin: 20px 0;
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 15px; margin: 20px 0;
     }
     .subject-card {
         background: linear-gradient(135deg, var(--primary), var(--primary-light));
-        color: white;
-        padding: 18px 12px;
-        border-radius: var(--radius-lg);
-        text-align: center;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        border: none;
-        width: 100%;
-        margin: 0;
-        font-weight: 600;
-        box-shadow: var(--shadow-sm);
-        font-size: 14px;
+        color: white; padding: 18px 12px; border-radius: var(--radius-lg);
+        text-align: center; cursor: pointer; transition: all 0.3s ease;
+        border: none; width: 100%; font-weight: 600; font-size: 14px;
     }
-    .subject-card:hover {
-        transform: translateY(-5px);
-        box-shadow: var(--shadow-md);
-    }
+    .subject-card:hover { transform: translateY(-5px); box-shadow: var(--shadow-md); }
     .subject-card.selected {
         background: linear-gradient(135deg, var(--primary-dark), var(--primary));
-        box-shadow: var(--shadow-md);
-        transform: scale(1.02);
-        border: 2px solid white;
+        transform: scale(1.02); border: 2px solid white;
     }
     .subject-card small { font-size: 11px; opacity: 0.9; display: block; margin-top: 4px; }
     .duration-select { margin: 25px 0; }
     .duration-select label { font-weight: 600; color: var(--primary); display: block; margin-bottom: 8px; }
     .duration-select select {
         width: 100%; padding: 12px 15px; border-radius: var(--radius-md);
-        border: 2px solid var(--border-color); font-size: 14px;
-        background: var(--card-bg); color: var(--text-primary); cursor: pointer;
-    }
-    .duration-select select:focus {
-        outline: none;
-        border-color: var(--primary);
-        box-shadow: 0 0 0 3px rgba(26, 35, 126, 0.12);
+        border: 2px solid var(--border-color); font-size: 14px; background: var(--card-bg);
     }
     .create-btn {
         background: linear-gradient(135deg, var(--success), var(--success-dark));
         font-size: 18px; padding: 15px; margin-top: 20px; font-weight: bold;
-        border-radius: 50px;
-        width: 100%;
-        transition: all 0.3s ease;
+        border-radius: 50px; width: 100%;
     }
-    .create-btn:hover { 
-        background: linear-gradient(135deg, var(--success-dark), var(--success));
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-md);
-    }
-    .create-btn:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-        transform: none;
-    }
+    .create-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .error-msg {
         background: var(--danger-soft); color: var(--danger-dark);
         padding: 12px; border-radius: var(--radius-md); margin-bottom: 15px;
         display: none; border-left: 4px solid var(--danger);
     }
     .error-msg.show { display: block; }
+    .selected-subject-display {
+        margin: 15px 0; padding: 12px; background: var(--primary-soft);
+        border-radius: var(--radius-md); display: none; border-left: 4px solid var(--primary);
+    }
+    .selected-subject-display.show { display: block; }
     .info-tip {
         background: var(--info-soft); padding: 12px; border-radius: var(--radius-md);
         text-align: center; margin-top: 20px;
     }
     .info-tip p { margin: 0; font-size: 13px; color: var(--info-dark); }
-    .selected-subject-display {
-        margin: 15px 0;
-        padding: 12px;
-        background: var(--primary-soft);
-        border-radius: var(--radius-md);
-        display: none;
-        border-left: 4px solid var(--primary);
-    }
-    .selected-subject-display.show { display: block; }
-    .selected-subject-display strong { color: var(--primary); }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
+<div class="card">
+    <h2>Session Details</h2>
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+    <div id="errorMsg" class="error-msg">⚠️ Please select a subject before creating session</div>
 
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/faculty_dashboard">Dashboard</a>
-        <a href="/create_session" class="active">Create Session</a>
-        <a href="/add_student">Manage Students</a>
-        <a href="/students_report">Reports</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">All Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
+    <form method="POST" action="/create_session" id="sessionForm" onsubmit="return validateForm()">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <label style="font-weight: 600; color: var(--text-secondary);">Select Subject:</label>
+        <div class="subject-grid">
+            <button type="button" value="CNS" class="subject-card" onclick="selectSubject(this, 'CNS')">
+                Cryptography & Network Security<br><small>CNS</small>
+            </button>
+            <button type="button" value="RM" class="subject-card" onclick="selectSubject(this, 'RM')">
+                Research Methodology<br><small>RM</small>
+            </button>
+            <button type="button" value="M.Com" class="subject-card" onclick="selectSubject(this, 'M.Com')">
+                Mobile Computing<br><small>M.Com</small>
+            </button>
+            <button type="button" value="OE-2" class="subject-card" onclick="selectSubject(this, 'OE-2')">
+                Open Elective-2<br><small>OE-2</small>
+            </button>
+            <button type="button" value="SFT" class="subject-card" onclick="selectSubject(this, 'SFT')">
+                Salesforce Technology<br><small>SFT</small>
+            </button>
+            <button type="button" value="SEM" class="subject-card" onclick="selectSubject(this, 'SEM')">
+                Seminar<br><small>SEM</small>
+            </button>
+        </div>
+
+        <div id="selectedDisplay" class="selected-subject-display">
+            Selected: <strong id="selectedSubjectName">None</strong>
+        </div>
+
+        <div class="duration-select">
+            <label for="durationSelect">⏱️ Session Duration:</label>
+            <select name="duration" id="durationSelect" required>
+                <option value="1">1 minute (Quick Session)</option>
+                <option value="2">2 minutes</option>
+                <option value="5" selected>5 minutes (Standard)</option>
+            </select>
+        </div>
+
+        <input type="hidden" name="subject" id="selectedSubject" value="">
+
+        <button type="submit" class="create-btn" id="createBtn">🚀 Generate QR Code</button>
+    </form>
+
+    <div class="info-tip">
+        <p>💡 Select a subject first, then click "Generate QR Code"</p>
     </div>
 </div>
+{% endblock %}
 
-<div class="main">
-    <div class="header" style="background: linear-gradient(135deg, var(--success), var(--success-dark));">
-        Create New Attendance Session
-    </div>
-
-    <div class="card">
-        <h2>Session Details</h2>
-        
-        <div id="errorMsg" class="error-msg">
-            ⚠️ Please select a subject before creating session
-        </div>
-        
-        <form method="POST" action="/create_session" id="sessionForm" onsubmit="return validateForm()">
-            <label style="font-weight: 600; color: var(--text-secondary);">Select Subject:</label>
-            <div class="subject-grid">
-                <button type="button" value="CNS" class="subject-card" onclick="selectSubject(this, 'CNS')">
-                    Cryptography & Network Security<br><small>CNS</small>
-                </button>
-                <button type="button" value="RM" class="subject-card" onclick="selectSubject(this, 'RM')">
-                    Research Methodology<br><small>RM</small>
-                </button>
-                <button type="button" value="M.Com" class="subject-card" onclick="selectSubject(this, 'M.Com')">
-                    Mobile Computing<br><small>M.Com</small>
-                </button>
-                <button type="button" value="OE-2" class="subject-card" onclick="selectSubject(this, 'OE-2')">
-                    Open Elective-2<br><small>OE-2</small>
-                </button>
-                <button type="button" value="SFT" class="subject-card" onclick="selectSubject(this, 'SFT')">
-                    Salesforce Technology<br><small>SFT</small>
-                </button>
-                <button type="button" value="SEM" class="subject-card" onclick="selectSubject(this, 'SEM')">
-                    Seminar<br><small>SEM</small>
-                </button>
-            </div>
-            
-            <div id="selectedDisplay" class="selected-subject-display">
-                Selected: <strong id="selectedSubjectName">None</strong>
-            </div>
-            
-            <div class="duration-select">
-                <label for="durationSelect">⏱️ Session Duration:</label>
-                <select name="duration" id="durationSelect" required>
-                    <option value="1">1 minute (Quick Session)</option>
-                    <option value="2">2 minutes</option>
-                    <option value="5" selected>5 minutes (Standard)</option>
-                </select>
-            </div>
-            
-            <!-- Hidden field for subject -->
-            <input type="hidden" name="subject" id="selectedSubject" value="">
-            
-            <button type="submit" class="create-btn" id="createBtn">🚀 Generate QR Code</button>
-        </form>
-        
-        <div class="info-tip">
-            <p>💡 Select a subject first, then click "Generate QR Code" to create a session</p>
-        </div>
-    </div>
-</div>
-
+{% block extra_js %}
 <script>
-// ====================================================================
-// SUBJECT SELECTION
-// ====================================================================
+    let currentSubject = null;
 
-var currentSubject = null;
-var selectedElement = null;
+    function selectSubject(button, subject) {
+        document.querySelectorAll('.subject-card').forEach(btn => btn.classList.remove('selected'));
+        button.classList.add('selected');
+        currentSubject = subject;
+        document.getElementById('selectedSubject').value = subject;
 
-function selectSubject(button, subject) {
-    // Deselect all
-    document.querySelectorAll('.subject-card').forEach(function(btn) {
-        btn.classList.remove('selected');
-    });
-    
-    // Select current
-    button.classList.add('selected');
-    currentSubject = subject;
-    selectedElement = button;
-    
-    // Update hidden field
-    document.getElementById('selectedSubject').value = subject;
-    
-    // Update display
-    var displayEl = document.getElementById('selectedDisplay');
-    var nameEl = document.getElementById('selectedSubjectName');
-    var subjectNames = {
-        'CNS': 'Cryptography & Network Security',
-        'RM': 'Research Methodology',
-        'M.Com': 'Mobile Computing',
-        'OE-2': 'Open Elective-2',
-        'SFT': 'Salesforce Technology',
-        'SEM': 'Seminar'
-    };
-    nameEl.textContent = subjectNames[subject] || subject;
-    displayEl.classList.add('show');
-    
-    // Hide error
-    document.getElementById('errorMsg').classList.remove('show');
-}
-
-// ====================================================================
-// FORM VALIDATION
-// ====================================================================
-
-function validateForm() {
-    var subject = document.getElementById('selectedSubject').value;
-    var btn = document.getElementById('createBtn');
-    
-    if (!subject) {
-        document.getElementById('errorMsg').classList.add('show');
-        document.querySelector('.subject-grid').style.border = '2px solid var(--danger)';
-        setTimeout(function() {
-            document.querySelector('.subject-grid').style.border = 'none';
-        }, 3000);
-        return false;
+        const names = {
+            'CNS': 'Cryptography & Network Security',
+            'RM': 'Research Methodology',
+            'M.Com': 'Mobile Computing',
+            'OE-2': 'Open Elective-2',
+            'SFT': 'Salesforce Technology',
+            'SEM': 'Seminar'
+        };
+        document.getElementById('selectedSubjectName').textContent = names[subject] || subject;
+        document.getElementById('selectedDisplay').classList.add('show');
+        document.getElementById('errorMsg').classList.remove('show');
     }
-    
-    // Disable button to prevent double submission
-    btn.disabled = true;
-    btn.textContent = '⏳ Creating session...';
-    
-    return true;
-}
 
-// ====================================================================
-// KEYBOARD SHORTCUTS
-// ====================================================================
-
-document.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter' && currentSubject) {
-        e.preventDefault();
-        document.getElementById('sessionForm').submit();
+    function validateForm() {
+        const subject = document.getElementById('selectedSubject').value;
+        const btn = document.getElementById('createBtn');
+        if (!subject) {
+            document.getElementById('errorMsg').classList.add('show');
+            return false;
+        }
+        btn.disabled = true;
+        btn.textContent = '⏳ Creating session...';
+        return true;
     }
-});
-
-// ====================================================================
-// SIDEBAR FUNCTIONS
-// ====================================================================
-
-function toggleSidebar() {
-    var sidebar = document.getElementById('sidebar');
-    var overlay = document.getElementById('sidebarOverlay');
-    var menuBtn = document.querySelector('.menu-toggle');
-    if (sidebar) {
-        sidebar.classList.toggle('open');
-        if (overlay) overlay.classList.toggle('active');
-        if (menuBtn) menuBtn.classList.toggle('open');
-    }
-}
-
-function closeSidebar() {
-    var sidebar = document.getElementById('sidebar');
-    var overlay = document.getElementById('sidebarOverlay');
-    var menuBtn = document.querySelector('.menu-toggle');
-    if (sidebar) {
-        sidebar.classList.remove('open');
-        if (overlay) overlay.classList.remove('active');
-        if (menuBtn) menuBtn.classList.remove('open');
-    }
-}
-
-document.querySelectorAll('.sidebar a').forEach(function(link) {
-    link.addEventListener('click', function() {
-        if (window.innerWidth <= 768) closeSidebar();
-    });
-});
-
-document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar();
-});
-
-window.addEventListener('resize', function() {
-    if (window.innerWidth > 768) closeSidebar();
-});
 </script>
-</body>
-</html>
+{% endblock %}

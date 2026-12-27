@@ -1,179 +1,121 @@
-<!-- scan.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Scan QR Code</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<script src="https://unpkg.com/html5-qrcode"></script>
+<!-- templates/scan.html -->
+{% extends "base.html" %}
+{% block title %}Scan QR — Smart Attendance{% endblock %}
+
+{% block header %}📷 QR Code Scanner{% endblock %}
+
+{% block extra_css %}
 <style>
-    #reader {
-        width: 100%;
-        max-width: 400px;
-        margin: 20px auto;
-    }
-    #reader video {
-        border-radius: var(--radius-md);
-    }
+    #reader { width: 100%; max-width: 400px; margin: 20px auto; }
+    #reader video { border-radius: var(--radius-md); }
     .scan-status {
-        margin-top: 10px;
-        padding: 10px;
-        border-radius: var(--radius-md);
-        display: none;
+        margin-top: 10px; padding: 12px; border-radius: var(--radius-md);
+        display: none; font-size: 14px;
     }
-    .scan-status.show {
-        display: block;
-    }
-    .scan-status.success {
-        background: var(--primary-soft);
-        color: var(--primary);
-        border-left: 4px solid var(--primary);
-    }
-    .scan-status.error {
-        background: #ffebee;
-        color: #c62828;
-        border-left: 4px solid #c62828;
-    }
-    .scan-status.warning {
-        background: #fff8e1;
-        color: #f57f17;
-        border-left: 4px solid #f57f17;
-    }
+    .scan-status.show { display: block; }
+    .scan-status.success { background: var(--success-soft); color: var(--success-dark); border-left: 4px solid var(--success); }
+    .scan-status.error { background: var(--danger-soft); color: var(--danger-dark); border-left: 4px solid var(--danger); }
+    .scan-status.warning { background: var(--warning-soft); color: var(--warning-dark); border-left: 4px solid var(--warning); }
     .location-status {
-        margin-top: 15px;
-        padding: 10px;
-        border-radius: var(--radius-md);
-        font-size: 13px;
+        margin-top: 15px; padding: 10px; border-radius: var(--radius-md); font-size: 13px;
+        background: var(--primary-soft); color: var(--primary);
     }
-    .location-status.success {
-        background: var(--primary-soft);
-        color: var(--primary);
-    }
-    .location-status.error {
-        background: #ffebee;
-        color: #c62828;
-    }
-    .location-status.warning {
-        background: #fff8e1;
-        color: #f57f17;
-    }
+    .location-status.success { background: var(--success-soft); color: var(--success-dark); }
+    .location-status.error { background: var(--danger-soft); color: var(--danger-dark); }
+    .location-status.warning { background: var(--warning-soft); color: var(--warning-dark); }
     .scan-instructions {
-        background: var(--primary-soft);
-        padding: 15px;
-        border-radius: var(--radius-md);
-        margin: 15px 0;
-        text-align: left;
-        border-left: 4px solid var(--primary);
+        background: var(--primary-soft); padding: 15px; border-radius: var(--radius-md);
+        margin: 15px 0; text-align: left; border-left: 4px solid var(--primary);
     }
-    .scan-instructions p {
-        margin: 5px 0;
-        color: var(--text-primary);
-        font-size: 13px;
+    .scan-instructions p { margin: 5px 0; color: var(--text-primary); font-size: 13px; }
+    .selfie-section {
+        background: var(--warning-soft); border: 2px dashed var(--warning);
+        border-radius: var(--radius-md); padding: 16px; margin: 16px 0; text-align: left;
     }
-    @media (max-width: 480px) {
-        #reader { max-width: 100%; }
+    .selfie-section h3 { color: var(--warning-dark); margin-bottom: 8px; font-size: 15px; }
+    .selfie-section input[type="file"] {
+        background: white; padding: 10px; border-radius: var(--radius-sm);
+        border: 1px solid var(--border-color); width: 100%;
+    }
+    .selfie-preview {
+        margin-top: 12px; display: none; text-align: center;
+    }
+    .selfie-preview.show { display: block; }
+    .selfie-preview img {
+        max-width: 150px; border-radius: var(--radius-md);
+        border: 3px solid var(--success);
+    }
+    .selfie-preview .ok-label {
+        color: var(--success-dark); font-weight: 600; font-size: 13px; margin-top: 6px;
     }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
+<div class="card" style="text-align: center;">
+    <h3>Welcome, {{ name }}</h3>
+    <p style="color: var(--text-secondary); margin-bottom: 20px;">
+        Scan the QR code displayed by your faculty to mark attendance
+    </p>
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/student_dashboard">Dashboard</a>
-        <a href="/scan" class="active">Scan QR</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">My Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
-</div>
-
-<div class="main">
-    <div class="header" style="background: var(--primary); color: white;">
-        📷 QR Code Scanner
+    <div class="scan-instructions">
+        <p><strong>📌 Instructions:</strong></p>
+        <p>1. {% if settings.enable_face_verification %}Take a selfie first {% endif %}Point your camera at the QR code</p>
+        <p>2. Wait for the scanner to detect and read the QR code</p>
+        <p>3. Your attendance will be marked automatically</p>
+        <p>4. You will be redirected to your dashboard</p>
     </div>
 
-    <div class="card" style="text-align: center;">
-        <h3>Welcome, {{ name }}</h3>
-        <p style="color: var(--text-secondary); margin-bottom: 20px;">
-            Scan the QR code displayed by your faculty to mark attendance
+    {% if settings.enable_face_verification %}
+    <div class="selfie-section">
+        <h3>📸 Step 1 — Take a Selfie</h3>
+        <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 10px;">
+            For anti-proxy verification, please take a clear selfie before scanning the QR.
         </p>
-        
-        <!-- Scan Instructions -->
-        <div class="scan-instructions">
-            <p><strong>📌 Instructions:</strong></p>
-            <p>1. Point your camera at the QR code shown by your faculty</p>
-            <p>2. Wait for the scanner to detect and read the QR code</p>
-            <p>3. Your attendance will be marked automatically</p>
-            <p>4. You will be redirected to your dashboard</p>
+        <input type="file" id="selfieInput" accept="image/*" capture="user">
+        <div class="selfie-preview" id="selfiePreview">
+            <img id="selfieImg" src="" alt="Selfie preview">
+            <div class="ok-label">✅ Selfie captured</div>
         </div>
-        
-        <!-- QR Reader -->
-        <div id="reader"></div>
-        
-        <!-- Scan Status -->
-        <div id="scanStatus" class="scan-status"></div>
-        
-        <!-- Location Status -->
-        <div id="locationStatus" class="location-status">📍 Detecting location...</div>
-        
-        <p style="margin-top: 15px; font-size: 12px; color: var(--text-muted);">
-            🔒 Your location and IP are recorded for security
-        </p>
     </div>
+    {% endif %}
+
+    <div id="reader"></div>
+
+    <div id="scanStatus" class="scan-status"></div>
+
+    <div id="locationStatus" class="location-status">📍 Detecting location...</div>
+
+    <p style="margin-top: 15px; font-size: 12px; color: var(--text-muted);">
+        🔒 Your location and IP are recorded for security
+    </p>
 </div>
 
+<script src="https://unpkg.com/html5-qrcode"></script>
 <script>
-// ====================================================================
+// ================================================================
 // GEOLOCATION
-// ====================================================================
-
-(function initLocation() {
-    const statusEl = document.getElementById('locationStatus');
-    
+// ================================================================
+let userLat = null, userLng = null;
+(function initGeo() {
+    const el = document.getElementById('locationStatus');
     if (!navigator.geolocation) {
-        statusEl.textContent = '⚠️ Geolocation not supported by your browser';
-        statusEl.className = 'location-status error';
+        el.textContent = '⚠️ Geolocation not supported by your browser';
+        el.className = 'location-status warning';
         return;
     }
-    
     navigator.geolocation.getCurrentPosition(
-        function(position) {
-            statusEl.textContent = '📍 Location detected ✓';
-            statusEl.className = 'location-status success';
+        function (position) {
+            userLat = position.coords.latitude;
+            userLng = position.coords.longitude;
+            el.textContent = '📍 Location detected ✓';
+            el.className = 'location-status success';
         },
-        function(error) {
-            let message = '';
-            switch(error.code) {
+        function (error) {
+            let message = '⚠️ Location detection failed.';
+            switch (error.code) {
                 case error.PERMISSION_DENIED:
-                    message = '⚠️ Location access denied. Please enable GPS for accurate marking.';
+                    message = '⚠️ Location access denied. Please enable GPS.';
                     break;
                 case error.POSITION_UNAVAILABLE:
                     message = '⚠️ Location information unavailable.';
@@ -181,172 +123,131 @@
                 case error.TIMEOUT:
                     message = '⚠️ Location request timed out.';
                     break;
-                default:
-                    message = '⚠️ Location detection failed.';
             }
-            statusEl.textContent = message;
-            statusEl.className = 'location-status warning';
+            el.textContent = message;
+            el.className = 'location-status warning';
         },
         { timeout: 10000, enableHighAccuracy: true }
     );
 })();
 
-// ====================================================================
-// QR SCANNER
-// ====================================================================
+// ================================================================
+// SELFIE CAPTURE
+// ================================================================
+let selfieFile = null;
+{% if settings.enable_face_verification %}
+document.getElementById('selfieInput').addEventListener('change', function (e) {
+    if (e.target.files && e.target.files[0]) {
+        selfieFile = e.target.files[0];
+        const preview = document.getElementById('selfiePreview');
+        const img = document.getElementById('selfieImg');
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+            img.src = ev.target.result;
+            preview.classList.add('show');
+        };
+        reader.readAsDataURL(selfieFile);
+    }
+});
+{% endif %}
 
+// ================================================================
+// QR SCANNER
+// ================================================================
 let scanner = null;
 let isProcessing = false;
 
 function showScanStatus(message, type) {
-    const statusEl = document.getElementById('scanStatus');
-    statusEl.textContent = message;
-    statusEl.className = 'scan-status show ' + type;
-}
-
-function hideScanStatus() {
-    const statusEl = document.getElementById('scanStatus');
-    statusEl.className = 'scan-status';
-    statusEl.textContent = '';
+    const el = document.getElementById('scanStatus');
+    el.textContent = message;
+    el.className = 'scan-status show ' + type;
 }
 
 function onScanSuccess(decodedText) {
     if (isProcessing) return;
     isProcessing = true;
-    
     showScanStatus('⏳ Processing QR code...', 'warning');
-    
+
     try {
-        console.log('QR Code scanned:', decodedText);
-        
-        // Send the raw QR data to server
-        // The server will parse it and extract session_id
+        // Build and submit form with all required data
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = '/mark';
-        
+        form.enctype = 'multipart/form-data';
+
+        // qr_data
         const qrInput = document.createElement('input');
         qrInput.type = 'hidden';
         qrInput.name = 'qr_data';
         qrInput.value = decodedText;
         form.appendChild(qrInput);
-        
-        document.body.appendChild(form);
-        
-        showScanStatus('✅ Verifying attendance... Please wait.', 'success');
-        
-        // Stop scanner
-        if (scanner) {
-            scanner.clear().then(() => {
-                scanner = null;
-            }).catch(() => {});
+
+        // lat/lng
+        if (userLat !== null) {
+            const latInput = document.createElement('input');
+            latInput.type = 'hidden';
+            latInput.name = 'lat';
+            latInput.value = userLat;
+            form.appendChild(latInput);
         }
-        
-        // Submit form after a short delay
-        setTimeout(function() {
-            form.submit();
-        }, 500);
-        
-    } catch(e) {
+        if (userLng !== null) {
+            const lngInput = document.createElement('input');
+            lngInput.type = 'hidden';
+            lngInput.name = 'lng';
+            lngInput.value = userLng;
+            form.appendChild(lngInput);
+        }
+
+        // selfie (if captured)
+        if (selfieFile) {
+            const selfieInput = document.createElement('input');
+            selfieInput.type = 'file';
+            selfieInput.name = 'selfie';
+            try {
+                const dt = new DataTransfer();
+                dt.items.add(selfieFile);
+                selfieInput.files = dt.files;
+                form.appendChild(selfieInput);
+            } catch (e) {
+                console.error('Could not attach selfie:', e);
+            }
+        }
+
+        document.body.appendChild(form);
+
+        showScanStatus('✅ Verifying attendance... Please wait.', 'success');
+
+        if (scanner) {
+            scanner.clear().catch(() => {});
+        }
+
+        setTimeout(function () { form.submit(); }, 500);
+    } catch (e) {
         console.error('Scan error:', e);
-        showScanStatus('❌ Error processing QR code: ' + e.message, 'error');
+        showScanStatus('❌ Error: ' + e.message, 'error');
         isProcessing = false;
     }
 }
 
-// Initialize scanner
 function initScanner() {
-    if (scanner) {
-        scanner.clear().then(() => {
-            scanner = null;
-            createScanner();
-        }).catch(() => {
-            scanner = null;
-            createScanner();
-        });
-    } else {
-        createScanner();
-    }
-}
-
-function createScanner() {
     try {
-        scanner = new Html5QrcodeScanner("reader", { 
-            fps: 10, 
-            qrbox: { width: 250, height: 250 }, 
-            aspectRatio: 1.0,
-            formatsToSupport: [ Html5QrcodeSupportedFormats.QR_CODE ]
+        scanner = new Html5QrcodeScanner('reader', {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+            aspectRatio: 1.0
         });
         scanner.render(onScanSuccess);
         showScanStatus('📷 Camera ready. Scan the QR code.', 'warning');
-    } catch(e) {
+    } catch (e) {
         console.error('Scanner init error:', e);
-        document.getElementById('reader').innerHTML = 
-            '<div class="alert alert-warning" style="padding:20px;">⚠️ Camera access denied. Please allow camera access and refresh the page.</div>';
-        showScanStatus('⚠️ Camera not available. Please enable camera access.', 'warning');
+        document.getElementById('reader').innerHTML =
+            '<div class="alert alert-warning" style="padding:20px;">⚠️ Camera access denied. Please allow camera and refresh.</div>';
     }
 }
 
-// ====================================================================
-// KEYBOARD SHORTCUTS
-// ====================================================================
-
-document.addEventListener('keydown', function(e) {
-    // Escape to clear status
-    if (e.key === 'Escape') {
-        hideScanStatus();
-    }
+window.addEventListener('load', function () { setTimeout(initScanner, 800); });
+window.addEventListener('beforeunload', function () {
+    if (scanner) { scanner.clear().catch(() => {}); scanner = null; }
 });
-
-// ====================================================================
-// INITIALIZATION
-// ====================================================================
-
-// Initialize scanner when page loads
-window.addEventListener('load', function() {
-    setTimeout(initScanner, 800);
-});
-
-// Cleanup on page unload
-window.addEventListener('beforeunload', function() {
-    if (scanner) {
-        scanner.clear().catch(() => {});
-        scanner = null;
-    }
-});
-
-// ====================================================================
-// SIDEBAR FUNCTIONS
-// ====================================================================
-
-function toggleSidebar() {
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('sidebarOverlay');
-    const menuBtn = document.querySelector('.menu-toggle');
-    if (sidebar) {
-        sidebar.classList.toggle('open');
-        if (overlay) overlay.classList.toggle('active');
-        if (menuBtn) menuBtn.classList.toggle('open');
-    }
-}
-
-function closeSidebar() {
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('sidebarOverlay');
-    const menuBtn = document.querySelector('.menu-toggle');
-    if (sidebar) {
-        sidebar.classList.remove('open');
-        if (overlay) overlay.classList.remove('active');
-        if (menuBtn) menuBtn.classList.remove('open');
-    }
-}
-
-document.querySelectorAll('.sidebar a').forEach(link => {
-    link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-});
-
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
 </script>
-</body>
-</html>
+{% endblock %}

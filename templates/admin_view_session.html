@@ -1,132 +1,47 @@
-<!-- admin_view_session.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Session Details</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
+<!-- templates/admin_view_session.html -->
+{% extends "base.html" %}
+{% block title %}Session Details{% endblock %}
+{% block header %}Session Details: {{ session.session_id }}{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
-
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty">Manage Faculty</a>
-        <a href="/admin/manage_students">Manage Students</a>
-        <a href="/admin/manage_sessions" class="active">Manage Sessions</a>
-        <a href="/admin/system_settings">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">All Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
+{% block content %}
+<div class="card">
+    <h2>Session Information</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <tr><th style="width:150px;">Subject</th><td><span class="badge badge-primary">{{ session.subject }}</span></td></tr>
+            <tr><th>Start Time</th><td>{{ session.start_time.strftime('%Y-%m-%d %H:%M:%S') if session.start_time else 'N/A' }}</td></tr>
+            <tr><th>End Time</th><td>{{ session.end_time.strftime('%Y-%m-%d %H:%M:%S') if session.end_time else 'N/A' }}</td></tr>
+            <tr><th>Duration</th><td>{{ session.duration }} minutes</td></tr>
+            <tr><th>Status</th><td>
+                {% if session.is_active %}<span class="badge badge-success">Active</span>
+                {% else %}<span class="badge badge-danger">Closed</span>{% endif %}
+            </td></tr>
+        </table>
     </div>
 </div>
 
-<div class="main">
-    <div class="header" style="background: linear-gradient(135deg, var(--danger), var(--danger-dark));">
-        Session Details: {{ session.session_id }}
-    </div>
-
-    <div class="card">
-        <h2>Session Information</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <tr><th style="width:150px;">Subject</th><td><span class="badge badge-primary">{{ session.subject }}</span></td></tr>
-                <tr><th>Start Time</th><td>{{ session.start_time.strftime('%Y-%m-%d %H:%M:%S') if session.start_time else 'N/A' }}</td></tr>
-                <tr><th>End Time</th><td>{{ session.end_time.strftime('%Y-%m-%d %H:%M:%S') if session.end_time else 'N/A' }}</td></tr>
-                <tr><th>Duration</th><td>{{ session.duration }} minutes</td></tr>
+<div class="card">
+    <h2>Attendance Records ({{ records|length }} students)</h2>
+    <div class="table-container">
+        <table style="width:100%">
+            <thead><tr><th>Roll No</th><th>Name</th><th>Branch</th><th>Time (IST)</th><th>IP</th></tr></thead>
+            <tbody>
+                {% for record in records %}
                 <tr>
-                    <th>Status</th>
-                    <td>{% if session.is_active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-danger">Closed</span>{% endif %}</td>
+                    <td><strong>{{ record.student_id }}</strong></td>
+                    <td>{{ record.name }}</td>
+                    <td><span class="badge badge-info">{{ record.branch }}</span></td>
+                    <td>{{ record.time.strftime('%Y-%m-%d %H:%M:%S') if record.time else 'N/A' }}</td>
+                    <td><code>{{ record.ip_address or 'N/A' }}</code></td>
                 </tr>
-            </table>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>Attendance Records ({{ records|length }} students)</h2>
-        <div class="table-container">
-            <table style="width:100%">
-                <thead>
-                    <tr>
-                        <th>Roll No</th><th>Name</th><th>Branch</th><th>Time</th><th>IP Address</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for record in records %}
-                    <tr>
-                        <td><strong>{{ record.student_id }}</strong></td>
-                        <td>{{ record.name }}</td>
-                        <td><span class="badge badge-info">{{ record.branch }}</span></td>
-                        <td>{{ record.time.strftime('%Y-%m-%d %H:%M:%S') if record.time else 'N/A' }}</td>
-                        <td><code>{{ record.ip_address or 'N/A' }}</code></td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-    
-    <div class="action-buttons" style="margin-top: 20px;">
-        <a href="/admin/manage_sessions"><button style="background: var(--gray);">Back to Sessions</button></a>
-        <a href="/export_report/{{ session.session_id }}"><button class="success">Export PDF</button></a>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
 
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+<div class="action-buttons" style="margin-top:20px;">
+    <a href="/admin/manage_sessions"><button style="background: var(--gray);">← Back</button></a>
+    <a href="/export_report/{{ session.session_id }}"><button class="success">Export PDF</button></a>
+</div>
+{% endblock %}

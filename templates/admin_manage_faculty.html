@@ -1,161 +1,78 @@
-<!-- admin_manage_faculty.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Admin - Manage Faculty</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<!-- templates/admin_manage_faculty.html -->
+{% extends "base.html" %}
+{% block title %}Manage Faculty{% endblock %}
+{% block header %}👥 Manage Faculty Members{% endblock %}
+
+{% block extra_css %}
 <style>
-    .export-bottom { text-align: right; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color); }
-    .btn-export { background: linear-gradient(135deg, var(--success), var(--success-dark)); padding: 10px 25px; width: auto; }
-    .btn-export:hover { transform: translateY(-2px); }
-    .search-box { margin-bottom: 20px; padding: 15px; background: var(--light); border-radius: var(--radius-md); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 1px solid var(--border-color); }
-    .search-box input { width: 250px; margin: 0; }
-    .search-box button { width: auto; margin: 0; padding: 10px 20px; }
+    .search-box { margin-bottom: 20px; }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
-
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty" class="active">Manage Faculty</a>
-        <a href="/admin/manage_students">Manage Students</a>
-        <a href="/admin/manage_sessions">Manage Sessions</a>
-        <a href="/admin/system_settings">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">All Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
+{% block content %}
+<div class="card">
+    <h2>Add New Faculty</h2>
+    <form method="POST" action="/admin/add_faculty">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+            <input type="text" name="faculty_id" placeholder="Faculty ID (e.g., FAC010)" required>
+            <input type="text" name="name" placeholder="Full Name" required>
+            <input type="email" name="email" placeholder="Email" required>
+            <select name="department" required>
+                <option value="">Select Department</option>
+                <option value="CSE">Computer Science (CSE)</option>
+                <option value="IT">Information Technology (IT)</option>
+                <option value="ECE">Electronics (ECE)</option>
+                <option value="ME">Mechanical (ME)</option>
+                <option value="CE">Civil (CE)</option>
+            </select>
+            <input type="password" name="password" placeholder="Password" required autocomplete="new-password">
+        </div>
+        <button type="submit" class="success">Add Faculty</button>
+    </form>
 </div>
 
-<div class="main">
-    <div class="header" style="background: linear-gradient(135deg, var(--danger), var(--danger-dark));">
-        Manage Faculty Members
+<div class="card">
+    <h2>Faculty List</h2>
+    <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Search by ID, Name, Email...">
+        <button onclick="searchFaculty()">Search</button>
+        <button onclick="clearSearch()" style="background: var(--gray);">Clear</button>
     </div>
-
-    <div class="card">
-        <h2>Add New Faculty</h2>
-        <form method="POST" action="/admin/add_faculty">
-            <div class="form-grid">
-                <input type="text" name="faculty_id" placeholder="Faculty ID (e.g., FAC010)" required>
-                <input type="text" name="name" placeholder="Full Name" required>
-                <input type="email" name="email" placeholder="Email" required>
-                <select name="department" required>
-                    <option value="">Select Department</option>
-                    <option value="CSE">Computer Science (CSE)</option>
-                    <option value="IT">Information Technology (IT)</option>
-                    <option value="ECE">Electronics (ECE)</option>
-                    <option value="ME">Mechanical (ME)</option>
-                    <option value="CE">Civil (CE)</option>
-                </select>
-                <input type="password" name="password" placeholder="Password" required>
-            </div>
-            <button type="submit" class="success">Add Faculty</button>
-        </form>
+    <div class="table-container">
+        <table style="width:100%" id="facultyTable">
+            <thead>
+                <tr><th>Faculty ID</th><th>Name</th><th>Email</th><th>Department</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+                {% for faculty in faculties %}
+                <tr>
+                    <td><strong>{{ faculty.faculty_id }}</strong></td>
+                    <td>{{ faculty.name }}</td>
+                    <td>{{ faculty.email }}</td>
+                    <td><span class="badge badge-primary">{{ faculty.department }}</span></td>
+                    <td class="action-buttons">
+                        <a href="/admin/edit_faculty/{{ faculty.faculty_id }}"><button class="btn-edit btn-small">Edit</button></a>
+                        <a href="/admin/delete_faculty/{{ faculty.faculty_id }}" onclick="return confirm('Delete this faculty?')"><button class="btn-delete btn-small">Delete</button></a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-
-    <div class="card">
-        <h2>Faculty List</h2>
-        <div class="search-box">
-            <input type="text" id="searchInput" placeholder="Search by ID, Name, Email...">
-            <button onclick="searchFaculty()">Search</button>
-            <button onclick="clearSearch()" style="background: var(--gray);">Clear</button>
-        </div>
-        <div class="table-container">
-            <table style="width:100%" id="facultyTable">
-                <thead>
-                    <tr>
-                        <th>Faculty ID</th><th>Name</th><th>Email</th><th>Department</th><th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for faculty in faculties %}
-                    <tr>
-                        <td><strong>{{ faculty.faculty_id }}</strong></td>
-                        <td>{{ faculty.name }}</td>
-                        <td>{{ faculty.email }}</td>
-                        <td><span class="badge badge-primary">{{ faculty.department }}</span></td>
-                        <td class="action-buttons">
-                            <a href="/admin/edit_faculty/{{ faculty.faculty_id }}"><button class="btn-edit">Edit</button></a>
-                            <a href="/admin/delete_faculty/{{ faculty.faculty_id }}" onclick="return confirm('Delete this faculty?')"><button class="btn-delete">Delete</button></a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <div class="export-bottom">
-            <button onclick="exportFacultyList()" class="btn-export">Export Faculty List as PDF</button>
-        </div>
+    <div style="text-align:right; margin-top:20px;">
+        <a href="/export_faculty_pdf"><button class="success" style="width:auto;">Export Faculty PDF</button></a>
     </div>
 </div>
 
 <script>
     function searchFaculty() {
-        let input = document.getElementById('searchInput').value.toLowerCase();
-        let rows = document.getElementById('facultyTable').getElementsByTagName('tr');
-        for (let i = 1; i < rows.length; i++) { rows[i].style.display = rows[i].innerText.toLowerCase().includes(input) ? '' : 'none'; }
+        const input = document.getElementById('searchInput').value.toLowerCase();
+        const rows = document.getElementById('facultyTable').getElementsByTagName('tr');
+        for (let i = 1; i < rows.length; i++) {
+            rows[i].style.display = rows[i].innerText.toLowerCase().includes(input) ? '' : 'none';
+        }
     }
     function clearSearch() { document.getElementById('searchInput').value = ''; searchFaculty(); }
-    function exportFacultyList() { window.location.href = '/export_faculty_pdf'; }
 </script>
-
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+{% endblock %}

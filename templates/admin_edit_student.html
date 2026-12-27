@@ -1,134 +1,51 @@
-<!-- admin_edit_student.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Edit Student</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
+<!-- templates/admin_edit_student.html -->
+{% extends "base.html" %}
+{% block title %}Edit Student{% endblock %}
+{% block header %}Edit Student Information{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+    <h2>Editing: {{ student.roll_no }} — {{ student.name }}</h2>
+    <div class="alert alert-warning">Roll Number cannot be changed. Delete and recreate to change.</div>
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
-    </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/admin_dashboard">Admin Dashboard</a>
-        <a href="/admin/manage_faculty">Manage Faculty</a>
-        <a href="/admin/manage_students" class="active">Manage Students</a>
-        <a href="/admin/manage_sessions">Manage Sessions</a>
-        <a href="/admin/system_settings">System Settings</a>
-        <a href="/admin/change_password">Change Password</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance">All Attendance</a>
-        <a href="/subject_details">Subjects</a>
-        <a href="/about">About</a>
-    </div>
-    
-    <div class="sidebar-divider"></div>
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">ACCOUNT</div>
-        <a href="/logout">Logout</a>
-    </div>
-</div>
-
-<div class="main">
-    <div class="header" style="background: linear-gradient(135deg, var(--warning), var(--warning-dark)); color: white;">
-        Edit Student Information
-    </div>
-
-    <div class="card" style="max-width: 600px; margin: 0 auto;">
-        <h2>Editing: {{ student.roll_no }} - {{ student.name }}</h2>
-        <div class="alert alert-warning" style="margin-bottom: 20px;">Roll Number cannot be changed. To change Roll Number, please delete and recreate the student.</div>
-        
-        <form method="POST">
-            <div class="form-group"><label>Roll Number:</label><input type="text" value="{{ student.roll_no }}" disabled style="background: var(--light);"></div>
-            <div class="form-group"><label>Full Name *</label><input type="text" name="name" value="{{ student.name }}" required></div>
-            <div class="form-group">
-                <label>Branch *</label>
-                <select name="branch" required>
-                    <option value="CSE" {% if student.branch == 'CSE' %}selected{% endif %}>CSE</option>
-                    <option value="IT" {% if student.branch == 'IT' %}selected{% endif %}>IT</option>
-                    <option value="ECE" {% if student.branch == 'ECE' %}selected{% endif %}>ECE</option>
-                    <option value="ME" {% if student.branch == 'ME' %}selected{% endif %}>ME</option>
-                    <option value="CE" {% if student.branch == 'CE' %}selected{% endif %}>CE</option>
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group"><label>Roll Number</label>
+            <input type="text" value="{{ student.roll_no }}" disabled style="background: var(--light);">
+        </div>
+        <div class="form-group"><label>Full Name *</label>
+            <input type="text" name="name" value="{{ student.name }}" required>
+        </div>
+        <div class="form-group"><label>Branch *</label>
+            <select name="branch" required>
+                {% for b in ['CSE', 'IT', 'ECE', 'ME', 'CE'] %}
+                <option value="{{ b }}" {% if student.branch == b %}selected{% endif %}>{{ b }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group"><label>Email</label>
+            <input type="email" name="email" value="{{ student.email or '' }}">
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Year *</label>
+                <select name="year" required>
+                    {% for y in [1,2,3,4] %}
+                    <option value="{{ y }}" {% if student.year == y %}selected{% endif %}>{{ y }} Year</option>
+                    {% endfor %}
                 </select>
             </div>
-            <div class="form-group"><label>Email Address</label><input type="email" name="email" value="{{ student.email or '' }}" placeholder="Optional"></div>
-            
-            <div class="form-row">
-                <div class="form-group">
-                    <label>Year *</label>
-                    <select name="year" required>
-                        <option value="1" {% if student.year == 1 %}selected{% endif %}>1st Year</option>
-                        <option value="2" {% if student.year == 2 %}selected{% endif %}>2nd Year</option>
-                        <option value="3" {% if student.year == 3 %}selected{% endif %}>3rd Year</option>
-                        <option value="4" {% if student.year == 4 %}selected{% endif %}>4th Year</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Semester *</label>
-                    <select name="semester" required>
-                        <option value="1" {% if student.semester == 1 %}selected{% endif %}>Sem 1</option><option value="2" {% if student.semester == 2 %}selected{% endif %}>Sem 2</option>
-                        <option value="3" {% if student.semester == 3 %}selected{% endif %}>Sem 3</option><option value="4" {% if student.semester == 4 %}selected{% endif %}>Sem 4</option>
-                        <option value="5" {% if student.semester == 5 %}selected{% endif %}>Sem 5</option><option value="6" {% if student.semester == 6 %}selected{% endif %}>Sem 6</option>
-                        <option value="7" {% if student.semester == 7 %}selected{% endif %}>Sem 7</option><option value="8" {% if student.semester == 8 %}selected{% endif %}>Sem 8</option>
-                    </select>
-                </div>
+            <div class="form-group"><label>Semester *</label>
+                <select name="semester" required>
+                    {% for s in [1,2,3,4,5,6,7,8] %}
+                    <option value="{{ s }}" {% if student.semester == s %}selected{% endif %}>Sem {{ s }}</option>
+                    {% endfor %}
+                </select>
             </div>
-            
-            <div class="action-buttons" style="margin-top: 20px;">
-                <button type="submit" class="success" style="flex:1;">Save Changes</button>
-                <a href="/admin/manage_students" style="flex:1;"><button type="button" style="background: var(--gray);">Cancel</button></a>
-            </div>
-        </form>
-    </div>
+        </div>
+        <div class="action-buttons">
+            <button type="submit" class="success">Save Changes</button>
+            <a href="/admin/manage_students"><button type="button" style="background: var(--gray);">Cancel</button></a>
+        </div>
+    </form>
 </div>
-
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
-</body>
-</html>
+{% endblock %}

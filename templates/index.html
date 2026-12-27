@@ -1,243 +1,155 @@
-<!-- index.html -->
-<!DOCTYPE html>
-<html>
-<head>
-<title>Smart Attendance System</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<!-- templates/index.html -->
+{% extends "base.html" %}
+{% block title %}Smart Attendance System{% endblock %}
+
+{% block header %}
+{{ settings.college_name if settings else 'Priyadarshini Bhagwati College of Engineering' }},
+{{ settings.college_location if settings else 'Nagpur' }}
+{% endblock %}
+
+{% block extra_css %}
 <style>
-    .hero-section {
-        text-align: center;
-        margin-bottom: 25px;
-    }
-    .hero-section h1 {
-        font-size: 1.8rem;
-        color: var(--primary);
-        margin-bottom: 10px;
-    }
-    .hero-section p {
-        font-size: 0.95rem;
-        color: var(--text-secondary);
-    }
-    .quick-stats {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 15px;
-        margin-bottom: 25px;
-    }
+    .hero-section { text-align: center; margin-bottom: 22px; }
+    .hero-section h1 { font-size: 1.7rem; color: var(--primary-dark); margin-bottom: 8px; font-weight: 700; }
+    .hero-section p { font-size: 0.92rem; color: var(--text-secondary); }
+    .quick-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
     .quick-stat {
-        background: var(--card-bg);
-        padding: 20px;
-        border-radius: var(--radius-md);
-        text-align: center;
-        box-shadow: var(--shadow-sm);
-        transition: var(--transition);
-        border: 1px solid var(--border-color);
+        background: var(--card-bg); padding: 18px; border-radius: var(--radius-md);
+        text-align: center; box-shadow: var(--shadow-sm);
+        border: 1px solid var(--border-color); transition: var(--transition);
     }
-    .quick-stat:hover {
-        transform: translateY(-3px);
-        box-shadow: var(--shadow-md);
-    }
-    .quick-stat h3 {
-        font-size: 1.8rem;
-        margin-bottom: 5px;
-        color: var(--primary);
-    }
-    .quick-stat p {
-        color: var(--text-muted);
-        font-size: 0.75rem;
-        font-weight: 500;
-        margin: 0;
-    }
-    .quick-stat .stat-icon {
-        font-size: 2rem;
-        display: block;
-        margin-bottom: 8px;
-    }
-    .quick-access {
-        display: flex;
-        gap: 12px;
-        justify-content: center;
-        flex-wrap: wrap;
-        margin-top: 15px;
-    }
+    .quick-stat:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+    .quick-stat h3 { font-size: 1.7rem; margin-bottom: 4px; color: var(--primary); font-weight: 700; }
+    .quick-stat p { color: var(--text-muted); font-size: 0.72rem; font-weight: 500; margin: 0; }
+    .quick-access { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
     .access-btn {
-        padding: 12px 30px;
-        border-radius: var(--radius-sm);
-        text-decoration: none;
-        font-weight: bold;
-        font-size: 14px;
-        transition: all 0.3s;
-        border: none;
-        cursor: pointer;
-        display: inline-block;
+        padding: 11px 28px; border-radius: var(--radius-sm); text-decoration: none;
+        font-weight: 600; font-size: 13.5px; transition: var(--transition);
+        color: #fff; display: inline-block;
     }
-    .access-btn.student { background: var(--primary); color: white; }
-    .access-btn.faculty { background: var(--info); color: white; }
-    .access-btn.admin { background: var(--danger); color: white; }
+    .access-btn.student { background: var(--primary); }
+    .access-btn.faculty { background: var(--info); }
+    .access-btn.admin { background: var(--danger); }
     .access-btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
-    
-    .empty-state {
-        text-align: center;
-        padding: 30px;
-        color: var(--text-muted);
-    }
-    .empty-state .icon {
-        font-size: 48px;
-        display: block;
-        margin-bottom: 10px;
-    }
-    
+    .empty-state { text-align: center; padding: 28px; color: var(--text-muted); }
+    .empty-state .icon { font-size: 42px; display: block; margin-bottom: 8px; }
     @media (max-width: 768px) {
-        .quick-stats { grid-template-columns: repeat(2, 1fr); gap: 12px; }
-        .hero-section h1 { font-size: 1.4rem; }
-        .access-btn { padding: 8px 20px; font-size: 13px; }
-        .quick-stat { padding: 15px; }
-        .quick-stat h3 { font-size: 1.4rem; }
+        .quick-stats { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .hero-section h1 { font-size: 1.35rem; }
+        .access-btn { padding: 9px 20px; font-size: 12.5px; }
     }
-    
-    @media (max-width: 480px) {
-        .quick-stats { grid-template-columns: 1fr; }
-        .hero-section h1 { font-size: 1.2rem; }
-    }
+    @media (max-width: 480px) { .quick-stats { grid-template-columns: 1fr; } }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<button class="menu-toggle" onclick="toggleSidebar()">
-    <div class="hamburger-icon">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
-</button>
+{% block content %}
+<div class="hero-section">
+    <h1>Smart Attendance System</h1>
+    <p>QR-based attendance with face verification, geo-fencing, and real-time analytics</p>
+</div>
 
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2>Smart Attendance</h2>
-        <p>{{ settings.get('college_name', 'Attendance System')[:30] if settings else 'Attendance System' }}</p>
+<div class="quick-stats">
+    <div class="quick-stat">
+        <h3>{{ stats.total_students if stats and stats.total_students is defined else 0 }}</h3>
+        <p>Total Students</p>
     </div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">MAIN MENU</div>
-        <a href="/" {% if request.path == '/' %}class="active"{% endif %}>Home</a>
-        <a href="/login" {% if request.path == '/login' %}class="active"{% endif %}>Login</a>
+    <div class="quick-stat">
+        <h3>{{ stats.total_faculty if stats and stats.total_faculty is defined else 0 }}</h3>
+        <p>Total Faculty</p>
     </div>
-    
-    <div class="sidebar-divider"></div>
-    
-    <div class="sidebar-section">
-        <div class="sidebar-section-title">GENERAL</div>
-        <a href="/attendance" {% if request.path == '/attendance' %}class="active"{% endif %}>Attendance</a>
-        <a href="/subject_details" {% if request.path == '/subject_details' %}class="active"{% endif %}>Subjects</a>
-        <a href="/about" {% if request.path == '/about' %}class="active"{% endif %}>About</a>
+    <div class="quick-stat">
+        <h3>{{ stats.today_sessions if stats and stats.today_sessions is defined else 0 }}</h3>
+        <p>Today's Lectures</p>
+    </div>
+    <div class="quick-stat">
+        <h3>{{ stats.active_sessions if stats and stats.active_sessions is defined else 0 }}</h3>
+        <p>Active Sessions</p>
     </div>
 </div>
 
-<div class="main">
-    <div class="header">
-        {{ settings.college_name if settings else 'Priyadarshini Bhagwati College of Engineering' }}, {{ settings.college_location if settings else 'Nagpur' }}
+<div class="notice-board-container">
+    <div class="notice-header">
+        <span>📢</span>
+        <h3 style="margin:0;">Notice Board</h3>
     </div>
-
-    <div class="hero-section">
-        <h1>Smart Attendance System</h1>
-        <p>QR-based attendance with real-time analytics and secure verification</p>
-    </div>
-
-    <!-- Statistics Cards -->
-    <div class="quick-stats">
-        <div class="quick-stat">
-            <h3>{{ stats.total_students if stats and stats.total_students is defined else 0 }}</h3>
-            <p>Total Students</p>
-        </div>
-        <div class="quick-stat">
-            <h3>{{ stats.total_faculty if stats and stats.total_faculty is defined else 0 }}</h3>
-            <p>Total Faculty</p>
-        </div>
-        <div class="quick-stat">
-            <h3>{{ stats.today_sessions if stats and stats.today_sessions is defined else 0 }}</h3>
-            <p>Today's Lectures</p>
-        </div>
-        <div class="quick-stat">
-            <h3>{{ stats.active_sessions if stats and stats.active_sessions is defined else 0 }}</h3>
-            <p>Active Sessions</p>
-        </div>
-    </div>
-
-    <!-- Notice Board -->
-    <div class="notice-board-container">
-        <div class="notice-header">
-            <span>📢</span>
-            <h3 style="margin:0;">Notice Board</h3>
-        </div>
-        <div class="notice-list">
-            {% if stats and stats.recent_notices and stats.recent_notices|length > 0 %}
-                {% for notice in stats.recent_notices %}
-                <div class="notice-item">
-                    <div class="notice-title">
-                        {{ notice.title }}
-                        {% if loop.index == 1 %}
-                            <span class="badge badge-danger" style="font-size:10px;">NEW</span>
-                        {% endif %}
-                        <span class="notice-date">{{ notice.created_at.strftime('%d %b %Y') if notice.created_at else '' }}</span>
-                    </div>
-                    <div class="notice-content">
-                        {{ notice.content }}
-                    </div>
+    <div class="notice-list">
+        {% if stats and stats.recent_notices and stats.recent_notices|length > 0 %}
+            {% for notice in stats.recent_notices %}
+            <div class="notice-item">
+                <div class="notice-title">
+                    {{ notice.title }}
+                    {% if loop.index == 1 %}
+                    <span class="badge badge-danger" style="font-size:10px;">NEW</span>
+                    {% endif %}
+                    <span class="notice-date">{{ notice.created_at.strftime('%d %b %Y') if notice.created_at else '' }}</span>
                 </div>
-                {% endfor %}
-            {% else %}
-                <div class="empty-state">
-                    <span class="icon">📭</span>
-                    <p>No notices available.</p>
-                </div>
-            {% endif %}
+                <div class="notice-content">{{ notice.content }}</div>
+            </div>
+            {% endfor %}
+        {% else %}
+        <div class="empty-state">
+            <span class="icon">📭</span>
+            <p>No notices available.</p>
         </div>
-    </div>
-
-    <!-- Quick Access -->
-    <div class="card" style="text-align: center;">
-        <h2>Quick Access</h2>
-        <div class="quick-access">
-            <a href="/login?role=student" class="access-btn student">Student Login</a>
-            <a href="/login?role=faculty" class="access-btn faculty">Faculty Login</a>
-            <a href="/login?role=admin" class="access-btn admin">Admin Login</a>
-        </div>
-        <p style="margin-top: 15px; font-size: 11px; color: var(--text-muted);">
-            Choose your role to access the attendance system
-        </p>
+        {% endif %}
     </div>
 </div>
 
-<script>
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.toggle('open');
-            if (overlay) overlay.classList.toggle('active');
-            if (menuBtn) menuBtn.classList.toggle('open');
-        }
-    }
-    function closeSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        const menuBtn = document.querySelector('.menu-toggle');
-        if (sidebar) {
-            sidebar.classList.remove('open');
-            if (overlay) overlay.classList.remove('active');
-            if (menuBtn) menuBtn.classList.remove('open');
-        }
-    }
-    document.querySelectorAll('.sidebar a').forEach(link => {
-        link.addEventListener('click', () => { if (window.innerWidth <= 768) closeSidebar(); });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.innerWidth <= 768) closeSidebar(); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-</script>
+<div class="card" style="text-align: center;">
+    <h2 style="justify-content: center;">Quick Access</h2>
+    <div class="quick-access">
+        <a href="/login?role=student" class="access-btn student">Student Login</a>
+        <a href="/login?role=faculty" class="access-btn faculty">Faculty Login</a>
+        <a href="/login?role=admin" class="access-btn admin">Admin Login</a>
+    </div>
+    <p style="margin-top: 14px; font-size: 11px; color: var(--text-muted);">
+        Students use face authentication · Faculty & Admin use ID + Face (Admin can use password)
+    </p>
+</div>
 
-</body>
-</html>
+<div class="card">
+    <h2>UN Sustainable Development Goals — 9 Covered</h2>
+    <p style="color: var(--text-secondary); font-size: 12.5px; margin-bottom: 12px;">
+        This system contributes to 9 of the 17 UN SDGs:
+    </p>
+
+    <div class="sdg-compact-grid">
+        <div class="sdg-compact-card health">
+            <span class="sdg-num">03</span>
+            <span>Good Health &amp; Wellbeing</span>
+        </div>
+        <div class="sdg-compact-card education">
+            <span class="sdg-num">04</span>
+            <span>Quality Education</span>
+        </div>
+        <div class="sdg-compact-card gender">
+            <span class="sdg-num">05</span>
+            <span>Gender Equality</span>
+        </div>
+        <div class="sdg-compact-card energy">
+            <span class="sdg-num">07</span>
+            <span>Clean Energy</span>
+        </div>
+        <div class="sdg-compact-card innovation">
+            <span class="sdg-num">09</span>
+            <span>Industry &amp; Innovation</span>
+        </div>
+        <div class="sdg-compact-card innovation">
+            <span class="sdg-num">10</span>
+            <span>Reduced Inequalities</span>
+        </div>
+        <div class="sdg-compact-card energy">
+            <span class="sdg-num">12</span>
+            <span>Responsible Consumption</span>
+        </div>
+        <div class="sdg-compact-card education">
+            <span class="sdg-num">16</span>
+            <span>Peace &amp; Strong Institutions</span>
+        </div>
+        <div class="sdg-compact-card health">
+            <span class="sdg-num">17</span>
+            <span>Partnerships for Goals</span>
+        </div>
+    </div>
+</div>
+{% endblock %}
