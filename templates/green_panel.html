@@ -1,32 +1,9 @@
 <!-- templates/green_panel.html -->
 {% extends "base.html" %}
-{% block title %}Green Panel{% endblock %}
-{% block header %}🌱 Green Panel{% endblock %}
+{% block title %}Paper Savings{% endblock %}
+{% block header %}🌱 Paper Savings{% endblock %}
 
 {% block content %}
-<div class="stats-grid-4">
-    <div class="green-metric-card">
-        <div class="metric-label">Cache Hit Ratio</div>
-        <div class="metric-value">{{ metrics.cache_hit_ratio_pct }}%</div>
-        <div class="metric-sub">{{ metrics.cache_hits }} hits / {{ metrics.cache_misses }} misses</div>
-    </div>
-    <div class="green-metric-card">
-        <div class="metric-label">Requests Today</div>
-        <div class="metric-value">{{ metrics.requests_today }}</div>
-        <div class="metric-sub">Total API calls</div>
-    </div>
-    <div class="green-metric-card">
-        <div class="metric-label">QR Files Cleaned</div>
-        <div class="metric-value">{{ metrics.qr_files_removed }}</div>
-        <div class="metric-sub">{{ metrics.qr_cleanups_run }} cleanup runs</div>
-    </div>
-    <div class="green-metric-card">
-        <div class="metric-label">Est. Energy Saved</div>
-        <div class="metric-value">{{ metrics.estimated_wh_saved }} Wh</div>
-        <div class="metric-sub">{{ metrics.estimated_kwh_saved }} kWh</div>
-    </div>
-</div>
-
 <div class="card">
     <h2>📄 Paper &amp; Carbon Savings (estimates)</h2>
     <div class="stats-grid-4">
@@ -62,17 +39,6 @@
             </div>
         </div>
         <button type="submit" class="success" style="width: auto;">Save estimate parameters</button>
-    </form>
-</div>
-
-<div class="card">
-    <h2>🧹 QR File Cleanup</h2>
-    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 15px;">
-        Old QR code PNGs are deleted automatically. Run manual cleanup now:
-    </p>
-    <form method="POST" action="/admin/green/cleanup">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="success" style="width: auto;">🗑️ Clean Old QR Files</button>
     </form>
 </div>
 {% endblock %}

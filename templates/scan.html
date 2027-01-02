@@ -242,6 +242,15 @@ function showScanStatus(message, type) {
     el.className = 'scan-status show ' + type;
 }
 
+function resetScannerForNextScan(delayMs) {
+    isProcessing = false;
+    const d = delayMs || 4000;
+    setTimeout(() => {
+        const el = document.getElementById('scanStatus');
+        if (el) el.className = 'scan-status';
+    }, d);
+}
+
 function onScanSuccess(decodedText) {
     if (isProcessing) return;
     isProcessing = true;
@@ -264,11 +273,10 @@ function onScanSuccess(decodedText) {
 async function tryOnlineSubmit(payload, decodedText) {
     if (!navigator.onLine) {
         enqueueScan(payload);
-        resetScannerForNextScan();
+        resetScannerForNextScan(4000);
         return;
     }
 
-    // Send multipart form (existing /mark behaviour + accuracy)
     const fd = new FormData();
     fd.append('qr_data', decodedText);
     if (payload.lat !== null && payload.lat !== undefined) fd.append('lat', payload.lat);
@@ -280,33 +288,56 @@ async function tryOnlineSubmit(payload, decodedText) {
             method: 'POST',
             body: fd,
             credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
             redirect: 'follow'
         });
-        if (!resp.ok) {
-            // Server responded but with error page — treat as rejected online
-            // Try to read text for feedback
-            const txt = await resp.text();
-            console.error('Mark failed with status', resp.status);
-            showScanStatus('❌ Could not mark attendance. Try again.', 'error');
-            isProcessing = false;
+
+        // Parse JSON — fall back to error if the server returned HTML
+        let data = null;
+        try { data = await resp.json(); } catch (e) { data = null; }
+
+        if (!data) {
+            // Server returned HTML (likely a redirect to /login or an error page).
+            showScanStatus(
+                '❌ Unexpected response from server. Your session may have expired. ' +
+                'Please reload the page and try again.',
+                'error'
+            );
+            resetScannerForNextScan(5000);
             return;
         }
-        showScanStatus('✅ Attendance marked. Redirecting...', 'success');
-        setTimeout(() => { window.location.href = '/student_dashboard'; }, 800);
+
+        // ---- SUCCESS or ALREADY MARKED ----
+        if (data.ok) {
+            if (data.error_code === 'already_marked') {
+                showScanStatus(`ℹ️ ${data.message}`, 'warning');
+                resetScannerForNextScan(5000);
+            } else {
+                showScanStatus(`✅ ${data.message} Redirecting to dashboard...`, 'success');
+                setTimeout(() => {
+                    isProcessing = false;
+                    window.location.href = data.redirect_url || '/student_dashboard';
+                }, 1500);
+            }
+            return;
+        }
+
+        // ---- FAILURE ----
+        showScanStatus(`❌ ${data.message || 'Could not mark attendance.'}`, 'error');
+        if (data.error_code === 'not_logged_in' && data.redirect_url) {
+            setTimeout(() => { window.location.href = data.redirect_url; }, 1800);
+            return;
+        }
+        resetScannerForNextScan(5000);
     } catch (e) {
         // Network error → queue
         console.warn('Network error on mark:', e);
         enqueueScan(payload);
-        resetScannerForNextScan();
+        resetScannerForNextScan(4000);
     }
-}
-
-function resetScannerForNextScan() {
-    isProcessing = false;
-    setTimeout(() => {
-        const el = document.getElementById('scanStatus');
-        el.className = 'scan-status';
-    }, 4000);
 }
 
 // ====================================================================
@@ -317,7 +348,21 @@ function initScanner() {
         scanner = new Html5QrcodeScanner('reader', {
             fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0
         });
-        scanner.render(onScanSuccess);
+        scanner.render(
+            onScanSuccess,
+            function (errorMessage, error) {
+                // The second callback fires per-frame; only act on real errors
+                if (!error) return;
+                const name = (error.name || '').toLowerCase();
+                if (name.includes('notallowed') || name.includes('permission')) {
+                    document.getElementById('reader').innerHTML =
+                        '<div class="alert alert-warning" style="padding:20px;">⚠️ Camera permission denied. Allow camera access and reload the page.</div>';
+                } else if (name.includes('notfound') || name.includes('notreadable')) {
+                    document.getElementById('reader').innerHTML =
+                        '<div class="alert alert-warning" style="padding:20px;">⚠️ No camera found. Please connect a camera and reload.</div>';
+                }
+            }
+        );
         showScanStatus('📷 Camera ready. Scan the QR code.', 'warning');
     } catch (e) {
         console.error('Scanner init error:', e);

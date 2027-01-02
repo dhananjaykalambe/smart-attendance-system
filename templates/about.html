@@ -76,10 +76,14 @@
     .sdg-line.s5 .sdg-tag { background: var(--warning); }
     .sdg-line.s7 { border-left-color: #ca8a04; }
     .sdg-line.s7 .sdg-tag { background: #ca8a04; }
+    .sdg-line.s8 { border-left-color: #9f1239; }
+    .sdg-line.s8 .sdg-tag { background: #9f1239; }
     .sdg-line.s9 { border-left-color: var(--info); }
     .sdg-line.s9 .sdg-tag { background: var(--info); }
     .sdg-line.s10 { border-left-color: var(--accent); }
     .sdg-line.s10 .sdg-tag { background: var(--accent); }
+    .sdg-line.s11 { border-left-color: #ea580c; }
+    .sdg-line.s11 .sdg-tag { background: #ea580c; }
     .sdg-line.s12 { border-left-color: #65a30d; }
     .sdg-line.s12 .sdg-tag { background: #65a30d; }
     .sdg-line.s16 { border-left-color: var(--primary-dark); }
@@ -127,7 +131,7 @@
 
 {% block content %}
 <div class="hero-section">
-    <h1>Smart Attendance System v4.0</h1>
+    <h1>Smart Attendance System v4.7</h1>
     <p>QR attendance with AI face verification, geo-fencing, wellbeing tracking, and industry-grade security</p>
 </div>
 
@@ -144,7 +148,7 @@
 </div>
 
 <div class="card">
-    <h2>UN SDGs We Follow (9 Goals)</h2>
+    <h2>UN SDGs We Follow (11 Goals)</h2>
     <p style="color: var(--text-secondary); font-size: 12.5px; margin-bottom: 10px;">
         Each SDG is backed by a working feature in this system:
     </p>
@@ -152,7 +156,7 @@
         <div class="sdg-line s3">
             <span class="sdg-tag">SDG 3</span>
             <span class="sdg-title">Good Health &amp; Wellbeing</span>
-            <span class="sdg-desc">Burnout detection, wellness check-ins</span>
+            <span class="sdg-desc">Leave requests, burnout detection</span>
         </div>
         <div class="sdg-line s4">
             <span class="sdg-tag">SDG 4</span>
@@ -162,12 +166,17 @@
         <div class="sdg-line s5">
             <span class="sdg-tag">SDG 5</span>
             <span class="sdg-title">Gender Equality</span>
-            <span class="sdg-desc">Anonymous reporting, parity dashboard</span>
+            <span class="sdg-desc">SafeVoice anonymous reporting</span>
         </div>
         <div class="sdg-line s7">
             <span class="sdg-tag">SDG 7</span>
             <span class="sdg-title">Affordable &amp; Clean Energy</span>
             <span class="sdg-desc">Cache metrics, energy savings</span>
+        </div>
+        <div class="sdg-line s8">
+            <span class="sdg-tag">SDG 8</span>
+            <span class="sdg-title">Decent Work &amp; Economic Growth</span>
+            <span class="sdg-desc">Verifiable attendance certificate</span>
         </div>
         <div class="sdg-line s9">
             <span class="sdg-tag">SDG 9</span>
@@ -179,10 +188,15 @@
             <span class="sdg-title">Reduced Inequalities</span>
             <span class="sdg-desc">Offline mode, low-bandwidth</span>
         </div>
+        <div class="sdg-line s11">
+            <span class="sdg-tag">SDG 11</span>
+            <span class="sdg-title">Sustainable Cities &amp; Communities</span>
+            <span class="sdg-desc">Multi-zone smart campus geo-fencing</span>
+        </div>
         <div class="sdg-line s12">
             <span class="sdg-tag">SDG 12</span>
             <span class="sdg-title">Responsible Consumption</span>
-            <span class="sdg-desc">QR auto-cleanup, paperless</span>
+            <span class="sdg-desc">Paper savings, QR auto-cleanup</span>
         </div>
         <div class="sdg-line s16">
             <span class="sdg-tag">SDG 16</span>
@@ -206,7 +220,7 @@
         </div>
         <div class="feature-simple">
             <span class="f-icon">📷</span>
-            <div class="f-text"><strong>AI Face Verification</strong><span>Prevents proxy attendance</span></div>
+            <div class="f-text"><strong>Face Verification</strong><span>Prevents proxy attendance</span></div>
         </div>
         <div class="feature-simple">
             <span class="f-icon">📍</span>
@@ -214,7 +228,7 @@
         </div>
         <div class="feature-simple">
             <span class="f-icon">📡</span>
-            <div class="f-text"><strong>Live Dashboard</strong><span>Real-time SSE updates</span></div>
+            <div class="f-text"><strong>Live Attendance</strong><span>Real-time SSE updates</span></div>
         </div>
         <div class="feature-simple">
             <span class="f-icon">🧠</span>

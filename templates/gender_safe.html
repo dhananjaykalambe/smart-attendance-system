@@ -1,34 +1,18 @@
 <!-- templates/gender_safe.html -->
 {% extends "base.html" %}
 {% block title %}Gender-Safe{% endblock %}
-{% block header %} SafeVoice: Anonymous Report{% endblock %}
+{% block header %}SafeVoice: Anonymous Report{% endblock %}
 
 {% block content %}
 
 {% if admin_view %}
 <div class="card">
-    <h2>📊 Participation Parity Dashboard</h2>
-      <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 15px;">
+    <h2>🛡️ Anonymous Reports</h2>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 15px;">
         SafeVoice is a fully anonymous channel for harassment, discrimination, ragging, or safety concerns.
         Your identity (name, roll, IP) is <strong>never</strong> recorded.
         Emergency? Call campus security first.
-     </p>
-    <div class="parity-grid">
-        {% for g, info in parity.by_gender.items() %}
-        <div class="parity-card">
-            <div class="parity-label">{{ g }}</div>
-            <div class="parity-count">{{ info.count }}</div>
-            <div class="parity-pct">{{ info.avg_attendance_pct }}% avg attendance</div>
-        </div>
-        {% endfor %}
-    </div>
-    <p style="text-align:center; font-size:12px; color: var(--text-muted); margin-top: 12px;">
-        Total students: {{ parity.total_students }} • Total sessions: {{ parity.session_count }}
     </p>
-</div>
-
-<div class="card">
-    <h2>🛡️ Anonymous Reports</h2>
     {% for r in reports %}
     <div class="report-card status-{{ r.status }}">
         <div class="report-header">

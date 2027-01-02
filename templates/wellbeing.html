@@ -6,25 +6,6 @@
 {% block content %}
 
 {% if admin_view %}
-<div class="stats-grid-4">
-    <div class="stat-card primary"><h3>{{ pending_leaves|length }}</h3><p>Pending Leaves</p></div>
-    <div class="stat-card warning"><h3>{{ burnout_flags|length }}</h3><p>Burnout Flags</p></div>
-    <div class="stat-card info"><h3>{{ wellness_summary.total }}</h3><p>Check-ins (30d)</p></div>
-    <div class="stat-card success"><h3>{{ leaves|length }}</h3><p>Total Leaves</p></div>
-</div>
-
-{% if burnout_flags %}
-<div class="card">
-    <h2>🔥 Burnout Flags</h2>
-    {% for f in burnout_flags %}
-    <div class="burnout-flag">
-        <strong>{{ f.name }} ({{ f.student_id }})</strong>
-        {{ f.message }}
-    </div>
-    {% endfor %}
-</div>
-{% endif %}
-
 <div class="card">
     <h2>📋 Leave Requests</h2>
     <div class="table-container">
@@ -58,39 +39,6 @@
                 </tr>
                 {% else %}
                 <tr><td colspan="8" style="text-align:center;">No leave requests.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<div class="card">
-    <h2>😊 Wellness Summary (30 days)</h2>
-    <div class="parity-grid">
-        {% for mood, count in wellness_summary.counts.items() %}
-        <div class="parity-card">
-            <div class="parity-label">{{ mood }}</div>
-            <div class="parity-count">{{ count }}</div>
-        </div>
-        {% endfor %}
-    </div>
-</div>
-
-<div class="card">
-    <h2>Recent Check-ins</h2>
-    <div class="table-container">
-        <table style="width:100%">
-            <thead><tr><th>Student</th><th>Mood</th><th>Note</th><th>Time</th></tr></thead>
-            <tbody>
-                {% for c in recent_checkins %}
-                <tr>
-                    <td>{{ c.student_id }}</td>
-                    <td><span class="badge badge-info">{{ c.mood }}</span></td>
-                    <td>{{ c.note or '—' }}</td>
-                    <td>{{ c.timestamp.strftime('%d %b %H:%M') if c.timestamp else 'N/A' }}</td>
-                </tr>
-                {% else %}
-                <tr><td colspan="4" style="text-align:center;">No check-ins yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
