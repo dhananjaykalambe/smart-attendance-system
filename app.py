@@ -811,6 +811,41 @@ def _persist_attendance(student_id, session_data, session_id, ip_address,
         app.logger.warning("low-attendance webhook failed: %s", e)
 
 
+def _wants_json_response():
+    """Detect AJAX callers so /mark can return JSON instead of HTML."""
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return True
+    accept = request.headers.get('Accept', '')
+    return 'application/json' in accept
+
+
+def _mark_reply(ok, title, message, redirect_url=None,
+                error_code=None, marked_at=None, html_type=None):
+    """Unified reply for /mark.
+
+    AJAX callers get JSON: {ok, title, message, error_code, marked_at, redirect_url}
+    Browser/direct callers still get the existing message.html page.
+    """
+    payload = {
+        'ok': ok,
+        'title': title,
+        'message': message,
+        'error_code': error_code,
+        'marked_at': marked_at,
+        'redirect_url': redirect_url,
+    }
+    if _wants_json_response():
+        return jsonify(payload)
+    html_kind = html_type or ('success' if ok else 'error')
+    return render_template(
+        "message.html",
+        title=title,
+        message=message,
+        type=html_kind,
+        redirect_url=redirect_url,
+    )
+
+
 @app.route('/mark', methods=['GET', 'POST'])
 @csrf.exempt
 def mark():
@@ -843,54 +878,114 @@ def mark():
             session_id = post_session_id
 
     if 'user_id' not in session:
-        flash('Please login to mark attendance', 'warning')
-        return redirect(url_for('login', redirect=request.url))
+        return _mark_reply(
+            False,
+            "Login Required",
+            "You need to log in before marking attendance. "
+            "Please log in and scan the QR again.",
+            redirect_url=url_for('login', redirect=request.url),
+            error_code='not_logged_in',
+        )
 
     student_id = session['user_id']
     settings = get_settings()
 
     if not (qr_timestamp and qr_hash):
-        return render_template("message.html", title="Invalid QR Code",
-                               message="QR code is missing security parameters.", type="error")
+        return _mark_reply(
+            False,
+            "Invalid QR Code",
+            "QR code is missing security parameters. "
+            "Ask your faculty to display a fresh QR and scan again.",
+            error_code='invalid_qr',
+        )
     try:
         timestamp_int = int(qr_timestamp)
         current_time = int(datetime.now().timestamp())
         qr_expiry = settings.get("qr_expiry_seconds", 60)
         if current_time - timestamp_int > qr_expiry:
-            return render_template("message.html", title="QR Code Expired",
-                                   message="QR expired. Please scan fresh QR.", type="error")
+            return _mark_reply(
+                False,
+                "QR Code Expired",
+                f"This QR code has expired (valid for {qr_expiry}s only). "
+                f"Ask your faculty to show a fresh QR and scan again.",
+                error_code='qr_expired',
+            )
         if not verify_qr_hash(session_id, qr_timestamp, qr_hash):
-            return render_template("message.html", title="Invalid QR Code",
-                                   message="Invalid QR code.", type="error")
+            return _mark_reply(
+                False,
+                "Invalid QR Code",
+                "This QR code is not valid for this session. "
+                "Ask your faculty to display a fresh QR and scan again.",
+                error_code='invalid_qr',
+            )
     except ValueError:
-        return render_template("message.html", title="Error",
-                               message="Invalid QR code format.", type="error")
+        return _mark_reply(
+            False,
+            "Error",
+            "QR code format is not valid. Ask your faculty to show a fresh QR.",
+            error_code='invalid_qr',
+        )
 
     if not session_id:
-        return render_template("message.html", title="Invalid Session",
-                               message="Session ID required.", type="error")
+        return _mark_reply(
+            False,
+            "Invalid Session",
+            "Session ID is missing from the QR code.",
+            error_code='session_not_found',
+        )
 
     session_data = db.sessions.find_one({"session_id": session_id})
     if not session_data:
-        return render_template("message.html", title="Invalid Session",
-                               message="Session does not exist.", type="error")
+        return _mark_reply(
+            False,
+            "Invalid Session",
+            f"Session {session_id} does not exist. Ask your faculty to confirm.",
+            error_code='session_not_found',
+        )
 
     now = datetime.now()
     end_time = session_data.get('end_time')
     if end_time and now > end_time:
         db.sessions.update_one({"session_id": session_id}, {"$set": {"is_active": False}})
-        return render_template("message.html", title="Session Expired",
-                               message="Session expired.", type="error")
+        return _mark_reply(
+            False,
+            "Session Expired",
+            f"Session {session_id} for {session_data.get('subject','')} has already ended.",
+            error_code='session_expired',
+        )
     if not session_data.get('is_active', True):
-        return render_template("message.html", title="Session Closed",
-                               message="Session closed.", type="error")
+        return _mark_reply(
+            False,
+            "Session Closed",
+            "This session has been closed by the faculty.",
+            error_code='session_closed',
+        )
 
     existing = db.attendance.find_one({"student_id": student_id, "session_id": session_id})
     if existing:
-        return render_template("message.html", title="Already Marked",
-                               message="Already marked attendance.", type="warning")
+        existing_time = existing.get('time')
+        marked_at_str = None
+        if existing_time:
+            try:
+                if isinstance(existing_time, str):
+                    utc_time = parser.parse(existing_time)
+                else:
+                    utc_time = existing_time
+                ist_time = utc_time + timedelta(hours=5, minutes=30)
+                marked_at_str = ist_time.strftime('%d %b %Y, %I:%M %p IST')
+            except Exception:
+                marked_at_str = str(existing_time)
+        return _mark_reply(
+            True,
+            "Already Marked",
+            f"Your attendance for {session_data['subject']} was already recorded"
+            + (f" at {marked_at_str}." if marked_at_str else "."),
+            error_code='already_marked',
+            marked_at=marked_at_str,
+            html_type='warning',
+        )
 
-    # B2: geofence with accuracy padding
+    # Geofence with accuracy padding
     geofence_info = None
     if settings.get('enable_geofencing', False):
         try:
@@ -905,17 +1000,26 @@ def mark():
         allowed, msg, geofence_info = validate_location(lat, lng, accuracy_m=acc,
                                                         session_data=session_data)
         if not allowed:
-            return render_template("message.html", title="Location Not Allowed",
-                                   message=msg, type="error")
+            return _mark_reply(
+                False,
+                "Location Not Allowed",
+                msg,
+                error_code='location_denied',
+            )
 
-    # B1: NO selfie requirement — students already verify face at login
     _persist_attendance(student_id, session_data, session_id,
                         get_client_ip(), request.headers.get('User-Agent', ''),
                         geofence_info=geofence_info)
 
-    return render_template("message.html", title="Attendance Marked!",
-                           message=f"Your attendance for {session_data['subject']} recorded.",
-                           type="success", redirect_url="/student_dashboard")
+    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    marked_at_str = ist_now.strftime('%d %b %Y, %I:%M %p IST')
+    return _mark_reply(
+        True,
+        "Attendance Marked!",
+        f"Your attendance for {session_data['subject']} was recorded at {marked_at_str}.",
+        redirect_url="/student_dashboard",
+        marked_at=marked_at_str,
+    )
 
 
 @app.route('/mark/offline', methods=['POST'])
