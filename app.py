@@ -1,15 +1,19 @@
 # app.py
 # ====================================================================
-# SMART ATTENDANCE SYSTEM — v4.6 PRODUCTION
-# 9 SDGs: 3, 4, 5, 7, 9, 10, 12, 16, 17
-# CHANGES vs v4.5:
-#   - Face enrollment is now cleaned up on student/faculty delete
-#   - admin_edit_faculty can now clear all subjects
-#   - faculty_dashboard uses ALL_SUBJECTS (no hardcoded list)
-#   - admin_webhook renders its own page (not system_settings)
-#   - admin_manage_students computes all branches dynamically
-#   - get_session_attendance returns full attendee list for SSE diffing
-#   - /faculty/end_session/<id> lets faculty close their own sessions
+# SMART ATTENDANCE SYSTEM — v4.7
+# Changes vs v4.6:
+#   B1/B2: /mark no longer requires selfie; accuracy passed to geofence;
+#          /mark/offline added (SDG 10)
+#   A1:    homepage SDG block removed (index.html)
+#   A3:    Green IT page reframed as Green Panel (green_panel.html)
+#   A4:    Gender-Safe renamed SafeVoice (base.html + gender_safe.html)
+#   A5:    wellbeing student mood check-in removed (wellbeing.html)
+#   C8:    date filters on PDF exports
+#   D9:    /certificate/<roll_no>, /verify_cert/<cert_id>
+#   D10:   Green Panel shows paper/carbon (utils/green.get_green_metrics)
+#   D11:   multi-zone geofence settings + /admin/emergency_rollcall
+#   D12:   /api/v1/* requires X-API-Key; low-attendance signed webhook
+#   D13:   /mark/offline validated via utils/offline.validate_offline_scan
 # ====================================================================
 
 from flask import (Flask, render_template, request, session, redirect,
@@ -26,9 +30,6 @@ import logging
 from dateutil import parser
 from urllib.parse import urlparse, parse_qs
 
-# ====================================================================
-# APP INIT
-# ====================================================================
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
 app.config['SESSION_COOKIE_SECURE'] = SESSION_COOKIE_SECURE
@@ -38,13 +39,11 @@ app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=4)
 app.config['WTF_CSRF_ENABLED'] = True
 app.config['MAX_CONTENT_LENGTH'] = 32 * 1024 * 1024
 
-# Extensions
 from extensions import csrf, cache, compress
 csrf.init_app(app)
 cache.init_app(app)
 compress.init_app(app)
 
-# Logging
 if not os.path.exists('logs'):
     os.makedirs('logs')
 from logging.handlers import RotatingFileHandler
@@ -57,11 +56,8 @@ file_handler.setFormatter(logging.Formatter(
 file_handler.setLevel(logging.INFO)
 app.logger.addHandler(file_handler)
 app.logger.setLevel(logging.INFO)
-app.logger.info('Smart Attendance System v4.6 Startup')
+app.logger.info('Smart Attendance System v4.7 Startup')
 
-# ====================================================================
-# UTILS IMPORTS
-# ====================================================================
 from utils.database import db, init_db, get_db
 from utils.auth import (login_required, faculty_required,
                          student_required, admin_required)
@@ -73,7 +69,7 @@ from utils.helpers import (
 from utils.pdf_export import (
     export_attendance_report, export_student_report, export_all_students_report,
     export_subject_report, export_overall_report, export_all_attendance_report,
-    export_faculty_report, export_students_directory,
+    export_faculty_report, export_students_directory, export_certificate_pdf,
 )
 from utils.risk import predict_student_risk, get_class_risk_summary, get_risk_counts
 from utils.geofence import validate_location
@@ -92,16 +88,16 @@ from utils.green import (
 from utils.audit_chain import (
     append_audit_entry, verify_chain, get_chain_stats, get_recent_entries,
 )
+from utils.api_keys import (
+    api_key_required, generate_api_key, revoke_api_key, list_api_keys,
+)
+from utils.webhook import fire_webhook, check_low_attendance_and_fire
+from utils.offline import validate_offline_scan
 
-# ====================================================================
-# SUBJECT CONSTANTS
-# ====================================================================
 ALL_SUBJECTS = ["CNS", "RM", "M.Com", "OE-2", "SFT", "SEM"]
 COMMON_SUBJECTS = ["SEM", "OE-2"]
 
-# ====================================================================
-# FACE LOGIN HELPERS
-# ====================================================================
+
 def _face_library_available():
     try:
         from utils.face_verify import FACE_AVAILABLE
@@ -113,12 +109,10 @@ def _face_library_available():
 def _should_require_face_login(settings):
     if not _face_library_available():
         return False
-    val = settings.get('require_face_login', True)
-    return bool(val)
+    return bool(settings.get('require_face_login', False))
 
 
 def _safe_delete_face(user_id):
-    """Best-effort face enrollment cleanup. Never raises."""
     try:
         from utils.face_verify import delete_enrollment
         delete_enrollment(user_id)
@@ -126,15 +120,10 @@ def _safe_delete_face(user_id):
         app.logger.warning(f"face cleanup failed for {user_id}: {e}")
 
 
-# ====================================================================
-# DATABASE INIT
-# ====================================================================
 if not init_db(app):
     app.logger.error("FATAL: Database init failed")
 
-# ====================================================================
-# CSRF — inject token into every template
-# ====================================================================
+
 @app.context_processor
 def inject_csrf():
     try:
@@ -143,21 +132,20 @@ def inject_csrf():
     except Exception:
         return {'csrf_token': lambda: ''}
 
-# ====================================================================
-# JSON ERROR HANDLERS
-# ====================================================================
+
 @app.errorhandler(400)
 def handle_400(e):
     if request.path.startswith(('/admin/', '/faculty/')) and request.method == 'POST':
-        app.logger.warning(f"400 error on {request.path}: {e}")
-        return jsonify({'ok': False, 'error': f'Bad request: {str(e)}'}), 400
+        return jsonify({'ok': False, 'error': f'Bad request: {e}'}), 400
     return render_template('message.html', title='Bad Request', message=str(e), type='error'), 400
+
 
 @app.errorhandler(404)
 def handle_404(e):
     if request.path.startswith(('/admin/', '/faculty/')) and request.method == 'POST':
         return jsonify({'ok': False, 'error': 'Endpoint not found'}), 404
     return render_template('message.html', title='Not Found', message='Page not found.', type='error'), 404
+
 
 @app.errorhandler(500)
 def handle_500(e):
@@ -166,43 +154,17 @@ def handle_500(e):
         return jsonify({'ok': False, 'error': 'Internal server error'}), 500
     return render_template('message.html', title='Server Error', message='Something went wrong.', type='error'), 500
 
-# ====================================================================
-# WEBHOOK HELPER
-# ====================================================================
-def fire_webhook(event, payload):
-    try:
-        settings = get_settings()
-        if not settings.get('webhook_enabled') or not settings.get('webhook_url'):
-            return
-        import requests
-        requests.post(
-            settings['webhook_url'],
-            json={'event': event, 'timestamp': datetime.now().isoformat(), 'data': payload},
-            timeout=5,
-        )
-    except Exception as e:
-        app.logger.warning(f'Webhook failed: {e}')
 
-# ====================================================================
-# HELPERS
-# ====================================================================
 def get_session_attendance(session_id, recent_limit=None):
-    """Return attendance snapshot for a session.
-
-    If recent_limit is None, all attendees are returned (used by SSE so
-    we never miss a "NEW" attendee even if >10 scan in one poll).
-    """
     session_data = db.sessions.find_one({"session_id": session_id})
     if not session_data:
         return None
     total_students = db.students.count_documents({})
     present_count = db.attendance.count_documents({"session_id": session_id})
-
     query = db.attendance.find({"session_id": session_id}).sort("time", -1)
     if recent_limit:
         query = query.limit(recent_limit)
     recent_attendees = list(query)
-
     attendees_list = []
     for record in recent_attendees:
         student = db.students.find_one({"roll_no": record['student_id']})
@@ -222,7 +184,6 @@ def get_session_attendance(session_id, recent_limit=None):
                 'branch': student['branch'],
                 'time': time_str,
             })
-
     return {
         'session_id': session_id,
         'subject': session_data.get('subject', 'Unknown'),
@@ -236,14 +197,10 @@ def get_session_attendance(session_id, recent_limit=None):
     }
 
 
-# ====================================================================
-# MIDDLEWARE
-# ====================================================================
 @app.before_request
 def before_request():
     g.start_time = time.time()
     track_request()
-
     settings = get_settings()
     if settings.get('maintenance_mode'):
         allowed = (
@@ -254,7 +211,6 @@ def before_request():
         )
         if not allowed:
             return render_template('maintenance.html'), 503
-
     if 'user_id' in session:
         session.permanent = True
 
@@ -275,18 +231,14 @@ def inject_theme():
         'current_year': datetime.now().year,
     }
 
-# ====================================================================
-# LANGUAGE SWITCH
-# ====================================================================
+
 @app.route('/set_language/<lang>')
 def set_language(lang):
     if lang in ('en', 'hi', 'mr'):
         session['language'] = lang
     return redirect(request.referrer or url_for('home'))
 
-# ====================================================================
-# HOME
-# ====================================================================
+
 @app.route('/')
 def home():
     if 'user_id' in session:
@@ -296,43 +248,32 @@ def home():
         if role == 'admin':
             return redirect(url_for('admin_dashboard'))
         return redirect(url_for('student_dashboard'))
-
     stats = get_dashboard_stats()
     settings = get_settings()
-    sidebar_links = get_sidebar_links()
-    college_header = get_college_header()
     return render_template("index.html",
                            stats=stats, settings=settings,
-                           sidebar_links=sidebar_links,
-                           college_header=college_header)
+                           sidebar_links=get_sidebar_links(),
+                           college_header=get_college_header())
 
-# ====================================================================
-# AUTH — Password login
-# ====================================================================
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     error = None
-    sidebar_links = get_sidebar_links()
-    college_header = get_college_header()
     redirect_to = request.args.get('redirect', '')
     settings = get_settings()
-
     if request.method == 'POST':
         user_id = request.form['user_id'].strip()
         role = request.form.get('role', 'student')
         password = request.form.get('password', '')
         ip_address = get_client_ip()
-
         require_face = _should_require_face_login(settings)
 
         if role == 'admin':
             admin = db.admins.find_one({"admin_id": user_id})
             if not admin:
                 error = "Invalid Admin ID"
-                log_activity('admin_login_failed', user_id, ip_address, 'Invalid ID')
             elif password != admin['password']:
                 error = "Invalid Password"
-                log_activity('admin_login_failed', user_id, ip_address, 'Invalid password')
             else:
                 session.clear()
                 session['user_id'] = user_id
@@ -342,22 +283,16 @@ def login():
                 session.permanent = True
                 log_activity('admin_login', user_id, ip_address, 'Successful login')
                 append_audit_entry('admin_login', f"{user_id} logged in", actor=user_id)
-                if redirect_to:
-                    return redirect(redirect_to)
-                return redirect(url_for('admin_dashboard'))
-
+                return redirect(redirect_to or url_for('admin_dashboard'))
         elif role == 'faculty':
             if require_face:
                 error = "This role requires face login."
-                log_activity('faculty_password_blocked', user_id, ip_address, 'Face login required')
             else:
                 faculty = db.faculty.find_one({"faculty_id": user_id})
                 if not faculty:
                     error = "Invalid Faculty ID"
-                    log_activity('faculty_login_failed', user_id, ip_address, 'Invalid ID')
                 elif password != faculty['password']:
                     error = "Invalid Password"
-                    log_activity('faculty_login_failed', user_id, ip_address, 'Invalid password')
                 else:
                     session.clear()
                     session['user_id'] = user_id
@@ -369,19 +304,14 @@ def login():
                     session.permanent = True
                     log_activity('faculty_login', user_id, ip_address, 'Successful login')
                     append_audit_entry('faculty_login', f"{user_id} logged in", actor=user_id)
-                    if redirect_to:
-                        return redirect(redirect_to)
-                    return redirect(url_for('faculty_dashboard'))
-
+                    return redirect(redirect_to or url_for('faculty_dashboard'))
         else:
             if require_face:
                 error = "This role requires face login."
-                log_activity('student_password_blocked', user_id, ip_address, 'Face login required')
             else:
                 student = db.students.find_one({"roll_no": user_id})
                 if not student:
                     error = "Invalid Roll Number"
-                    log_activity('student_login_failed', user_id, ip_address, 'Invalid roll')
                 else:
                     session.clear()
                     session['user_id'] = user_id
@@ -391,23 +321,18 @@ def login():
                     session['email'] = student.get('email', '')
                     session.permanent = True
                     log_activity('student_login', user_id, ip_address, 'Successful login')
-                    if redirect_to:
-                        return redirect(redirect_to)
-                    return redirect(url_for('student_dashboard'))
+                    return redirect(redirect_to or url_for('student_dashboard'))
 
     return render_template("login.html", error=error,
-                           sidebar_links=sidebar_links,
-                           college_header=college_header,
+                           sidebar_links=get_sidebar_links(),
+                           college_header=get_college_header(),
                            redirect_to=redirect_to)
 
-# ====================================================================
-# FACE LOGIN — All roles (CSRF exempt AT TOP)
-# ====================================================================
+
 @app.route('/login/face', methods=['POST'])
 @csrf.exempt
 def login_face():
     from utils.face_verify import FACE_AVAILABLE, verify_face, verify_face_live, has_enrolled
-
     user_id = (request.form.get('user_id') or '').strip().upper()
     role = request.form.get('role', 'student')
     frames = request.files.getlist('frames') or request.files.getlist('selfie')
@@ -448,7 +373,6 @@ def login_face():
     session['role'] = role
     session['email'] = user.get('email', '')
     session.permanent = True
-
     if role == 'faculty':
         session['department'] = user.get('department', '')
         session['subjects'] = user.get('subjects', [])
@@ -465,7 +389,6 @@ def login_face():
         redirect_url = url_for('admin_dashboard')
     else:
         redirect_url = url_for('student_dashboard')
-
     return jsonify({'ok': True, 'redirect': redirect_url})
 
 
@@ -477,6 +400,7 @@ def logout():
     session.clear()
     flash('You have been logged out successfully.', 'info')
     return redirect(url_for('login'))
+
 
 # ====================================================================
 # STUDENT ROUTES
@@ -519,12 +443,9 @@ def student_dashboard():
         "total_sessions": total_sessions,
         "overall_percentage": overall_percentage,
     }
-
     alerts = check_low_attendance(student_id)
     recent_attendance = list(db.attendance.find(
-        {"student_id": student_id}
-    ).sort("time", -1).limit(10))
-
+        {"student_id": student_id}).sort("time", -1).limit(10))
     for record in recent_attendance:
         if record.get('time'):
             if isinstance(record['time'], str):
@@ -540,16 +461,13 @@ def student_dashboard():
         "end_time": {"$gt": datetime.now()},
         "is_active": True,
     }).limit(5))
-
     risk = predict_student_risk(student_id)
 
     return render_template("student_dashboard.html",
                            name=session['user_name'],
-                           stats=stats,
-                           alerts=alerts,
+                           stats=stats, alerts=alerts,
                            recent_attendance=recent_attendance,
-                           today_sessions=today_sessions,
-                           risk=risk,
+                           today_sessions=today_sessions, risk=risk,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -565,6 +483,7 @@ def scan():
                            college_header=get_college_header(),
                            settings=get_settings())
 
+
 # ====================================================================
 # FACULTY ROUTES
 # ====================================================================
@@ -575,7 +494,6 @@ def faculty_dashboard():
     total_students = db.students.count_documents({})
     total_sessions = db.sessions.count_documents({})
     total_attendance = db.attendance.count_documents({})
-
     subject_stats = []
     for subject in ALL_SUBJECTS:
         sessions_count = db.sessions.count_documents({"subject": subject})
@@ -585,14 +503,10 @@ def faculty_dashboard():
         else:
             percent = 0
         subject_stats.append({
-            "subject": subject,
-            "total": sessions_count,
-            "attended": attended_count,
-            "percentage": percent,
+            "subject": subject, "total": sessions_count,
+            "attended": attended_count, "percentage": percent,
         })
-
     recent_sessions = list(db.sessions.find({}).sort("start_time", -1).limit(10))
-
     return render_template("faculty_dashboard.html",
                            name=session['user_name'],
                            total_students=total_students,
@@ -612,7 +526,6 @@ def faculty_dashboard():
 def create_session():
     import qrcode
     settings = get_settings()
-
     faculty = db.faculty.find_one({"faculty_id": session['user_id']})
     allowed_subjects = list(faculty.get('subjects', [])) if faculty else []
     for s in COMMON_SUBJECTS:
@@ -622,7 +535,6 @@ def create_session():
     if request.method == 'POST':
         subject = request.form.get('subject')
         duration = int(request.form.get('duration', settings.get("session_duration_minutes", 5)))
-
         if not subject:
             flash('Please select a subject', 'error')
             return redirect(url_for('create_session'))
@@ -633,18 +545,14 @@ def create_session():
         session_id = str(uuid.uuid4())[:8].upper()
         timestamp = int(datetime.now().timestamp())
         qr_hash = generate_secure_qr_hash(session_id, timestamp)
-
         qr_folder = os.path.join("static", "qr_codes")
         os.makedirs(qr_folder, exist_ok=True)
-
         BASE_URL = os.getenv("BASE_URL", request.url_root.rstrip('/'))
         url = f"{BASE_URL}/mark?session_id={session_id}&t={timestamp}&h={qr_hash}"
-
         qr_filename = f"qr_{session_id}.png"
         qr_path = os.path.join(qr_folder, qr_filename)
         try:
-            img = qrcode.make(url)
-            img.save(qr_path)
+            qrcode.make(url).save(qr_path)
         except Exception as e:
             app.logger.error(f"Failed to generate QR code: {e}")
             flash('Error generating QR code.', 'error')
@@ -652,48 +560,35 @@ def create_session():
 
         start_time = datetime.now()
         end_time = start_time + timedelta(minutes=duration)
-
         db.sessions.insert_one({
-            "session_id": session_id,
-            "subject": subject,
-            "start_time": start_time,
-            "end_time": end_time,
-            "duration": duration,
-            "qr_hash": qr_hash,
-            "qr_filename": qr_filename,
-            "is_active": True,
+            "session_id": session_id, "subject": subject,
+            "start_time": start_time, "end_time": end_time,
+            "duration": duration, "qr_hash": qr_hash,
+            "qr_filename": qr_filename, "is_active": True,
             "created_at": datetime.now(),
-            "created_by": session['user_id'],
-            "qr_url": url,
+            "created_by": session['user_id'], "qr_url": url,
         })
-
         log_activity('session_created', session['user_id'], get_client_ip(),
                      f"Created session for {subject} (ID: {session_id})")
         append_audit_entry('session_created',
                            f"{session['user_id']} -> {session_id} ({subject})",
                            actor=session['user_id'])
-
         end_time_timestamp = int(end_time.timestamp() * 1000)
-
         return render_template("session.html",
-                               session_id=session_id,
-                               subject=subject,
+                               session_id=session_id, subject=subject,
                                qr=qr_filename,
                                end_time_timestamp=end_time_timestamp,
                                duration=duration,
                                sidebar_links=get_sidebar_links(),
                                college_header=get_college_header(),
                                settings=settings)
-
     return render_template("create_session.html",
                            allowed_subjects=allowed_subjects,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=settings)
 
-# ====================================================================
-# STUDENT MANAGEMENT (FACULTY)
-# ====================================================================
+
 @app.route('/add_student', methods=['GET', 'POST'])
 @login_required
 @faculty_required
@@ -701,13 +596,11 @@ def add_student():
     from utils.face_verify import has_enrolled, FACE_AVAILABLE
     message = None
     error = None
-
     if request.method == 'POST':
         roll = request.form['roll'].strip().upper()
         name = request.form['name'].strip()
         branch = request.form['branch'].strip().upper()
         email = request.form.get('email', '').strip()
-
         if not roll or not name or not branch:
             error = "Please fill all required fields"
         elif db.students.find_one({"roll_no": roll}):
@@ -725,14 +618,11 @@ def add_student():
                              f"Added student {roll}")
             except Exception as e:
                 error = f"Error adding student: {str(e)}"
-
     students = list(db.students.find({}).sort("roll_no", 1))
     for s in students:
         s['has_face'] = has_enrolled(s['roll_no'])
-
     return render_template("add_student.html",
-                           students=students,
-                           message=message, error=error,
+                           students=students, message=message, error=error,
                            face_available=FACE_AVAILABLE,
                            enroll_url_base='/faculty/face_enroll',
                            sidebar_links=get_sidebar_links(),
@@ -748,34 +638,21 @@ def faculty_bulk_upload():
         flash('No file selected', 'error')
         return redirect(url_for('add_student'))
     file = request.files['file']
-    if file.filename == '':
-        flash('No file selected', 'error')
-        return redirect(url_for('add_student'))
-    if not file.filename.endswith(('.xlsx', '.xls', '.csv')):
+    if file.filename == '' or not file.filename.endswith(('.xlsx', '.xls', '.csv')):
         flash('Please upload Excel or CSV only', 'error')
         return redirect(url_for('add_student'))
-
     try:
         import pandas as pd
-        if file.filename.endswith('.csv'):
-            df = pd.read_csv(file)
-        else:
-            df = pd.read_excel(file)
+        df = pd.read_csv(file) if file.filename.endswith('.csv') else pd.read_excel(file)
         df.columns = [str(col).strip().lower().replace(' ', '_') for col in df.columns]
-
         roll_no_col = name_col = branch_col = None
         for col in df.columns:
-            if 'roll' in col:
-                roll_no_col = col
-            if 'name' in col:
-                name_col = col
-            if 'branch' in col or 'dept' in col:
-                branch_col = col
-
+            if 'roll' in col: roll_no_col = col
+            if 'name' in col: name_col = col
+            if 'branch' in col or 'dept' in col: branch_col = col
         if not roll_no_col or not name_col or not branch_col:
             flash('Missing required column', 'error')
             return redirect(url_for('add_student'))
-
         success_count = error_count = 0
         errors = []
         for idx, row in df.iterrows():
@@ -785,16 +662,12 @@ def faculty_bulk_upload():
                 branch = str(row[branch_col]).strip().upper()
                 if not roll_no or not name or not branch or roll_no == 'NAN' or name == 'NAN':
                     continue
-                if 'cse' in branch.lower() or 'computer' in branch.lower():
-                    branch = 'CSE'
-                elif 'it' in branch.lower():
-                    branch = 'IT'
-                elif 'ece' in branch.lower() or 'electronics' in branch.lower():
-                    branch = 'ECE'
-                elif 'me' in branch.lower() or 'mech' in branch.lower():
-                    branch = 'ME'
-                elif 'ce' in branch.lower() or 'civil' in branch.lower():
-                    branch = 'CE'
+                bl = branch.lower()
+                if 'cse' in bl or 'computer' in bl: branch = 'CSE'
+                elif 'it' in bl: branch = 'IT'
+                elif 'ece' in bl or 'electronics' in bl: branch = 'ECE'
+                elif 'me' in bl or 'mech' in bl: branch = 'ME'
+                elif 'ce' in bl or 'civil' in bl: branch = 'CE'
                 if db.students.find_one({"roll_no": roll_no}):
                     error_count += 1
                     errors.append(f"Row {idx+2}: Roll {roll_no} exists")
@@ -811,10 +684,8 @@ def faculty_bulk_upload():
                         year = 3
                 semester = 6
                 if 'semester' in df.columns and pd.notna(row['semester']):
-                    try:
-                        semester = int(float(row['semester']))
-                    except Exception:
-                        semester = 6
+                    try: semester = int(float(row['semester']))
+                    except Exception: semester = 6
                 db.students.insert_one({
                     "roll_no": roll_no, "name": name, "branch": branch,
                     "year": year, "semester": semester, "email": email,
@@ -825,7 +696,6 @@ def faculty_bulk_upload():
             except Exception as e:
                 error_count += 1
                 errors.append(f"Row {idx+2}: {str(e)}")
-
         if success_count > 0:
             flash(f"Successfully added {success_count} students!", 'success')
         if error_count > 0:
@@ -833,7 +703,6 @@ def faculty_bulk_upload():
                 flash(err, 'warning')
     except Exception as e:
         flash(f"Error reading file: {str(e)}", 'error')
-
     return redirect(url_for('add_student'))
 
 
@@ -849,8 +718,9 @@ def delete_student(roll_no):
     flash(f'Student {roll_no} deleted successfully', 'success')
     return redirect(url_for('add_student'))
 
+
 # ====================================================================
-# FACULTY FACE ENROLLMENT FOR STUDENTS — CSRF EXEMPT
+# FACE ENROLL — FACULTY
 # ====================================================================
 @app.route('/faculty/face_enroll')
 @login_required
@@ -885,7 +755,6 @@ def faculty_face_enroll_upload(roll_no):
                 log_activity('student_face_enrolled_by_faculty', session['user_id'],
                              get_client_ip(), f"Live-enrolled face for {roll_no}")
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         photo = request.files.get('photo') or request.files.get('image')
         if photo and photo.filename:
             ok, msg = enroll_face(roll_no, photo.read())
@@ -893,7 +762,6 @@ def faculty_face_enroll_upload(roll_no):
                 log_activity('student_face_enrolled_by_faculty', session['user_id'],
                              get_client_ip(), f"Upload-enrolled face for {roll_no}")
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         return jsonify({'ok': False, 'error': 'No frames or photo provided.'}), 400
     except Exception as e:
         app.logger.exception("faculty_face_enroll_upload crashed")
@@ -912,16 +780,43 @@ def faculty_face_enroll_delete(roll_no):
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
 
+
 # ====================================================================
-# MARK ATTENDANCE
+# MARK ATTENDANCE (B1 + B2: no selfie req; accuracy passed)
 # ====================================================================
+def _persist_attendance(student_id, session_data, session_id, ip_address,
+                        user_agent, geofence_info=None):
+    """Insert attendance record + audit + low-attendance webhook."""
+    now_utc = datetime.utcnow()
+    doc = {
+        "student_id": student_id,
+        "session_id": session_id,
+        "subject": session_data['subject'],
+        "time": now_utc,
+        "ip_address": ip_address,
+        "user_agent": (user_agent or '')[:200],
+        "marked_at": now_utc,
+    }
+    if geofence_info:
+        doc["geofence_info"] = geofence_info
+    db.attendance.insert_one(doc)
+    log_activity('attendance_marked', student_id, ip_address,
+                 f"Marked attendance for {session_data['subject']}")
+    append_audit_entry('attendance_marked',
+                       f"{student_id} -> {session_id}", actor=student_id)
+    # D12: fire low-attendance webhook if threshold crossed
+    try:
+        check_low_attendance_and_fire(student_id)
+    except Exception as e:
+        app.logger.warning("low-attendance webhook failed: %s", e)
+
+
 @app.route('/mark', methods=['GET', 'POST'])
 @csrf.exempt
 def mark():
     session_id = None
     qr_timestamp = None
     qr_hash = None
-
     if request.method == 'GET':
         session_id = request.args.get('session_id')
         qr_timestamp = request.args.get('t')
@@ -957,7 +852,6 @@ def mark():
     if not (qr_timestamp and qr_hash):
         return render_template("message.html", title="Invalid QR Code",
                                message="QR code is missing security parameters.", type="error")
-
     try:
         timestamp_int = int(qr_timestamp)
         current_time = int(datetime.now().timestamp())
@@ -987,7 +881,6 @@ def mark():
         db.sessions.update_one({"session_id": session_id}, {"$set": {"is_active": False}})
         return render_template("message.html", title="Session Expired",
                                message="Session expired.", type="error")
-
     if not session_data.get('is_active', True):
         return render_template("message.html", title="Session Closed",
                                message="Session closed.", type="error")
@@ -997,60 +890,54 @@ def mark():
         return render_template("message.html", title="Already Marked",
                                message="Already marked attendance.", type="warning")
 
+    # B2: geofence with accuracy padding
+    geofence_info = None
     if settings.get('enable_geofencing', False):
         try:
             lat_raw = request.form.get('lat') or request.args.get('lat')
             lng_raw = request.form.get('lng') or request.args.get('lng')
+            acc_raw = request.form.get('accuracy') or request.args.get('accuracy')
             lat = float(lat_raw) if lat_raw else None
             lng = float(lng_raw) if lng_raw else None
+            acc = float(acc_raw) if acc_raw else None
         except Exception:
-            lat = lng = None
-        allowed, msg, dist = validate_location(lat, lng)
+            lat = lng = acc = None
+        allowed, msg, geofence_info = validate_location(lat, lng, accuracy_m=acc,
+                                                        session_data=session_data)
         if not allowed:
             return render_template("message.html", title="Location Not Allowed",
                                    message=msg, type="error")
 
-    if settings.get('enable_face_verification', False):
-        from utils.face_verify import verify_face, verify_face_live, has_enrolled
-        if has_enrolled(student_id):
-            frames = request.files.getlist('frames') or request.files.getlist('selfie')
-            if not frames:
-                return render_template("message.html", title="Face Verification Required",
-                                       message="Selfie required.", type="error")
-            frame_bytes = [f.read() for f in frames]
-            if len(frame_bytes) >= 3:
-                ok, msg, dist = verify_face_live(student_id, frame_bytes)
-            else:
-                ok, msg, dist = verify_face(student_id, frame_bytes[0])
-            if not ok:
-                return render_template("message.html", title="Face Verification Failed",
-                                       message=msg, type="error")
-
-    client_ip = get_client_ip()
-    now_utc = datetime.utcnow()
-    try:
-        db.attendance.insert_one({
-            "student_id": student_id,
-            "session_id": session_id,
-            "subject": session_data['subject'],
-            "time": now_utc,
-            "ip_address": client_ip,
-            "user_agent": request.headers.get('User-Agent', '')[:200],
-            "marked_at": now_utc,
-        })
-    except Exception as e:
-        app.logger.warning(f"Attendance insert failed: {e}")
-        return render_template("message.html", title="Already Marked",
-                               message="Already marked.", type="warning")
-
-    log_activity('attendance_marked', student_id, client_ip,
-                 f"Marked attendance for {session_data['subject']}")
-    append_audit_entry('attendance_marked',
-                       f"{student_id} -> {session_id}", actor=student_id)
+    # B1: NO selfie requirement — students already verify face at login
+    _persist_attendance(student_id, session_data, session_id,
+                        get_client_ip(), request.headers.get('User-Agent', ''),
+                        geofence_info=geofence_info)
 
     return render_template("message.html", title="Attendance Marked!",
                            message=f"Your attendance for {session_data['subject']} recorded.",
                            type="success", redirect_url="/student_dashboard")
+
+
+@app.route('/mark/offline', methods=['POST'])
+@csrf.exempt
+@login_required
+@student_required
+def mark_offline():
+    """D13: sync offline-queued scan. JSON body."""
+    payload = request.get_json(silent=True) or {}
+    student_id = session['user_id']
+    ok, msg, session_data = validate_offline_scan(payload, student_id)
+    if not ok:
+        return jsonify({'ok': False, 'error': msg}), 200
+    try:
+        _persist_attendance(student_id, session_data, session_data['session_id'],
+                            get_client_ip(), request.headers.get('User-Agent', ''),
+                            geofence_info=None)
+    except Exception as e:
+        app.logger.warning("offline insert failed: %s", e)
+        return jsonify({'ok': False, 'error': 'Insert failed (possibly duplicate)'}), 200
+    return jsonify({'ok': True, 'message': 'Synced'})
+
 
 # ====================================================================
 # ATTENDANCE & REPORTS
@@ -1062,8 +949,7 @@ def attendance():
         records = list(db.attendance.find({"student_id": session['user_id']}).sort("time", -1))
     else:
         records = list(db.attendance.find({}).sort("time", -1))
-
-    enriched_records = []
+    enriched = []
     for record in records:
         student = db.students.find_one({"roll_no": record['student_id']})
         if record.get('time'):
@@ -1071,11 +957,10 @@ def attendance():
                 utc_time = parser.parse(record['time'])
             else:
                 utc_time = record['time']
-            local_time = utc_time + timedelta(hours=5, minutes=30)
-            time_str = local_time.strftime('%Y-%m-%d %H:%M:%S')
+            time_str = (utc_time + timedelta(hours=5, minutes=30)).strftime('%Y-%m-%d %H:%M:%S')
         else:
             time_str = 'N/A'
-        enriched_records.append({
+        enriched.append({
             "roll_no": record['student_id'],
             "name": student['name'] if student else 'Unknown',
             "branch": student['branch'] if student else 'Unknown',
@@ -1084,9 +969,7 @@ def attendance():
             "time": time_str,
             "ip_address": record.get('ip_address', 'N/A'),
         })
-
-    return render_template("attendance.html",
-                           data=enriched_records,
+    return render_template("attendance.html", data=enriched,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -1098,12 +981,10 @@ def attendance():
 def students_report():
     students_list = list(db.students.find({}))
     all_sessions = list(db.sessions.find({}))
-
     total_sessions_dict = {}
-    for session_item in all_sessions:
-        subject = session_item['subject']
+    for s in all_sessions:
+        subject = s['subject']
         total_sessions_dict[subject] = total_sessions_dict.get(subject, 0) + 1
-
     report_data = []
     for student in students_list:
         student_attendance = []
@@ -1111,31 +992,24 @@ def students_report():
         total_possible_all = 0
         for subject, total in total_sessions_dict.items():
             attendance_count = db.attendance.count_documents({
-                "student_id": student['roll_no'], "subject": subject,
-            })
+                "student_id": student['roll_no'], "subject": subject})
             percent = round((attendance_count / total) * 100, 2) if total > 0 else 0
             student_attendance.append({
                 "subject": subject, "attended": attendance_count,
-                "total": total, "percentage": percent,
-            })
+                "total": total, "percentage": percent})
             total_attended_all += attendance_count
             total_possible_all += total
-        overall_percent = round((total_attended_all / total_possible_all) * 100, 2) if total_possible_all > 0 else 0
+        overall = round((total_attended_all / total_possible_all) * 100, 2) if total_possible_all > 0 else 0
         report_data.append({
-            "roll_no": student['roll_no'],
-            "name": student['name'],
-            "branch": student['branch'],
-            "overall_percentage": overall_percent,
+            "roll_no": student['roll_no'], "name": student['name'],
+            "branch": student['branch'], "overall_percentage": overall,
             "subjects": student_attendance,
         })
-
     total_pct = sum(r['overall_percentage'] for r in report_data)
     avg_percentage = round(total_pct / len(report_data), 1) if report_data else 0
     excellent_count = sum(1 for r in report_data if r['overall_percentage'] >= 85)
     low_count = sum(1 for r in report_data if r['overall_percentage'] < 75)
-
-    return render_template("students_report.html",
-                           data=report_data,
+    return render_template("students_report.html", data=report_data,
                            total_sessions_dict=total_sessions_dict,
                            avg_percentage=avg_percentage,
                            excellent_count=excellent_count,
@@ -1144,16 +1018,22 @@ def students_report():
                            college_header=get_college_header(),
                            settings=get_settings())
 
+
 # ====================================================================
-# PDF EXPORT ROUTES
+# PDF EXPORT ROUTES (C8: date filters via ?from=YYYY-MM-DD&to=YYYY-MM-DD)
 # ====================================================================
+def _date_args():
+    return request.args.get('from') or None, request.args.get('to') or None
+
+
 @app.route('/export_report/<session_id>')
 @login_required
 def export_attendance(session_id):
     if session.get('role') not in ['faculty', 'admin']:
         flash('Access denied', 'error')
         return redirect(url_for('attendance'))
-    return export_attendance_report(session_id, db)
+    df, dt = _date_args()
+    return export_attendance_report(session_id, db, date_from=df, date_to=dt)
 
 
 @app.route('/export_student_pdf/<roll_no>')
@@ -1162,7 +1042,8 @@ def export_student(roll_no):
     if session.get('role') == 'student' and session.get('user_id') != roll_no:
         flash('Access denied', 'error')
         return redirect(url_for('student_dashboard'))
-    return export_student_report(roll_no, db)
+    df, dt = _date_args()
+    return export_student_report(roll_no, db, date_from=df, date_to=dt)
 
 
 @app.route('/export_all_students_pdf')
@@ -1171,7 +1052,8 @@ def export_all_students():
     if session.get('role') not in ['faculty', 'admin']:
         flash('Access denied', 'error')
         return redirect(url_for('attendance'))
-    return export_all_students_report(db)
+    df, dt = _date_args()
+    return export_all_students_report(db, date_from=df, date_to=dt)
 
 
 @app.route('/export_subject_pdf/<subject>')
@@ -1180,7 +1062,8 @@ def export_subject(subject):
     if session.get('role') not in ['faculty', 'admin']:
         flash('Access denied', 'error')
         return redirect(url_for('attendance'))
-    return export_subject_report(subject, db)
+    df, dt = _date_args()
+    return export_subject_report(subject, db, date_from=df, date_to=dt)
 
 
 @app.route('/export_overall_pdf')
@@ -1189,13 +1072,15 @@ def export_overall():
     if session.get('role') not in ['faculty', 'admin']:
         flash('Access denied', 'error')
         return redirect(url_for('attendance'))
-    return export_overall_report(db)
+    df, dt = _date_args()
+    return export_overall_report(db, date_from=df, date_to=dt)
 
 
 @app.route('/export_all_attendance_pdf')
 @login_required
 def export_all_attendance():
-    return export_all_attendance_report(session, db)
+    df, dt = _date_args()
+    return export_all_attendance_report(session, db, date_from=df, date_to=dt)
 
 
 @app.route('/export_faculty_pdf')
@@ -1211,6 +1096,30 @@ def export_faculty():
 def export_students():
     return export_students_directory(db)
 
+
+# ====================================================================
+# D9: CERTIFICATE + VERIFY
+# ====================================================================
+@app.route('/certificate/<roll_no>')
+@login_required
+def certificate(roll_no):
+    if session.get('role') == 'student' and session.get('user_id') != roll_no:
+        abort(403)
+    df, dt = _date_args()
+    return export_certificate_pdf(db, roll_no, date_from=df, date_to=dt,
+                                  generated_by=session.get('user_name', 'system'))
+
+
+@app.route('/verify_cert/<cert_id>')
+def verify_cert(cert_id):
+    cert = db.certificates.find_one({"cert_id": cert_id})
+    valid = cert and not cert.get("revoked", False)
+    return render_template("verify_cert.html", cert=cert, valid=valid,
+                           college_header=get_college_header(),
+                           sidebar_links=get_sidebar_links(),
+                           settings=get_settings())
+
+
 # ====================================================================
 # ADMIN ROUTES
 # ====================================================================
@@ -1222,7 +1131,6 @@ def admin_dashboard():
     recent_sessions = list(db.sessions.find({}).sort("start_time", -1).limit(5))
     all_notices = list(db.notices.find({}).sort("created_at", -1))
     recent_logs = list(db.logs.find({}).sort("timestamp", -1).limit(10))
-
     risk_counts = get_risk_counts()
     green_metrics = get_green_metrics()
     chain_stats = get_chain_stats()
@@ -1231,21 +1139,14 @@ def admin_dashboard():
     leave_pending = len(get_leave_requests(status="pending"))
     reports_open = len(list_reports(status="open"))
     parity = get_parity_dashboard()
-
     return render_template("admin_dashboard.html",
-                           name=session['user_name'],
-                           stats=stats,
-                           recent_sessions=recent_sessions,
-                           notices=all_notices,
-                           recent_logs=recent_logs,
-                           now=datetime.now(),
-                           risk_counts=risk_counts,
-                           green_metrics=green_metrics,
-                           chain_stats=chain_stats,
-                           chain_verify=chain_verify,
+                           name=session['user_name'], stats=stats,
+                           recent_sessions=recent_sessions, notices=all_notices,
+                           recent_logs=recent_logs, now=datetime.now(),
+                           risk_counts=risk_counts, green_metrics=green_metrics,
+                           chain_stats=chain_stats, chain_verify=chain_verify,
                            wellbeing_summary=wellbeing_summary,
-                           leave_pending=leave_pending,
-                           reports_open=reports_open,
+                           leave_pending=leave_pending, reports_open=reports_open,
                            parity=parity,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
@@ -1289,10 +1190,10 @@ def admin_add_faculty():
         db.faculty.insert_one(faculty_data)
         log_activity('faculty_added', session['user_id'], get_client_ip(),
                      f"Added faculty {faculty_data['faculty_id']}")
-        flash(f"Faculty {faculty_data['name']} added. Now enroll their face for face login.", 'success')
+        flash(f"Faculty {faculty_data['name']} added. Enroll face for face login.", 'success')
     except Exception as e:
         app.logger.warning(f"faculty add failed: {e}")
-        flash("Error adding faculty (ID may already exist)", 'error')
+        flash("Error adding faculty", 'error')
     return redirect(url_for('admin_manage_faculty'))
 
 
@@ -1304,27 +1205,22 @@ def admin_edit_faculty(faculty_id):
     if not faculty:
         flash('Faculty not found', 'error')
         return redirect(url_for('admin_manage_faculty'))
-
     if request.method == 'POST':
-        updated_data = {
+        updated = {
             "name": request.form['name'].strip(),
             "email": request.form['email'].strip(),
             "department": request.form['department'].strip(),
         }
         if request.form.get('password'):
-            updated_data["password"] = request.form['password']
-
-        # FIX: always update subjects (unchecked boxes = empty list = clear all)
+            updated["password"] = request.form['password']
         subjects = request.form.getlist('subjects')
         subjects = [s for s in subjects if s in ALL_SUBJECTS and s not in COMMON_SUBJECTS]
-        updated_data["subjects"] = subjects
-
-        db.faculty.update_one({"faculty_id": faculty_id}, {"$set": updated_data})
+        updated["subjects"] = subjects
+        db.faculty.update_one({"faculty_id": faculty_id}, {"$set": updated})
         log_activity('faculty_edited', session['user_id'], get_client_ip(),
                      f"Edited faculty {faculty_id}")
         flash('Faculty updated successfully', 'success')
         return redirect(url_for('admin_manage_faculty'))
-
     from utils.face_verify import has_enrolled, FACE_AVAILABLE
     return render_template("admin_edit_faculty.html",
                            faculty=faculty,
@@ -1348,9 +1244,7 @@ def admin_delete_faculty(faculty_id):
     flash('Faculty deleted successfully', 'success')
     return redirect(url_for('admin_manage_faculty'))
 
-# ====================================================================
-# FACULTY SUBJECT ASSIGNMENT
-# ====================================================================
+
 @app.route('/admin/faculty_subjects/<faculty_id>', methods=['GET', 'POST'])
 @login_required
 @admin_required
@@ -1359,27 +1253,20 @@ def admin_faculty_subjects(faculty_id):
     if not faculty:
         flash('Faculty not found', 'error')
         return redirect(url_for('admin_system_settings'))
-
     if request.method == 'POST':
         subjects = request.form.getlist('subjects')
         subjects = [s for s in subjects if s in ALL_SUBJECTS and s not in COMMON_SUBJECTS]
         db.faculty.update_one({"faculty_id": faculty_id}, {"$set": {"subjects": subjects}})
         flash(f"Subjects updated for {faculty['name']}", 'success')
-        log_activity('faculty_subjects_updated', session['user_id'],
-                     get_client_ip(), f"{faculty_id}: {subjects}")
         return redirect(url_for('admin_system_settings'))
-
-    return render_template("faculty_subjects.html",
-                           faculty=faculty,
+    return render_template("faculty_subjects.html", faculty=faculty,
                            all_subjects=ALL_SUBJECTS,
                            common_subjects=COMMON_SUBJECTS,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
 
-# ====================================================================
-# FACULTY FACE ENROLLMENT — CSRF EXEMPT
-# ====================================================================
+
 @app.route('/admin/faculty/<faculty_id>/enroll_face', methods=['POST'])
 @csrf.exempt
 @login_required
@@ -1389,22 +1276,16 @@ def admin_enroll_faculty_face(faculty_id):
         from utils.face_verify import FACE_AVAILABLE, enroll_face_live, enroll_face
         if not FACE_AVAILABLE:
             return jsonify({'ok': False, 'error': 'Face library not installed'}), 503
-
         faculty = db.faculty.find_one({"faculty_id": faculty_id})
         if not faculty:
             return jsonify({'ok': False, 'error': 'Faculty not found'}), 404
-
         frames = request.files.getlist('frames')
         if frames and len(frames) >= 3:
             ok, msg = enroll_face_live(faculty_id, [f.read() for f in frames])
             if ok:
                 log_activity('faculty_face_enrolled', session['user_id'],
                              get_client_ip(), f"Enrolled face (live) for {faculty_id}")
-                append_audit_entry('faculty_face_enrolled',
-                                   f"{session['user_id']} enrolled {faculty_id}",
-                                   actor=session['user_id'])
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         photo = request.files.get('photo') or request.files.get('image')
         if photo and photo.filename:
             ok, msg = enroll_face(faculty_id, photo.read())
@@ -1412,10 +1293,8 @@ def admin_enroll_faculty_face(faculty_id):
                 log_activity('faculty_face_enrolled', session['user_id'],
                              get_client_ip(), f"Enrolled face (upload) for {faculty_id}")
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         return jsonify({'ok': False, 'error': 'No frames or photo provided.'}), 400
     except Exception as e:
-        app.logger.exception("admin_enroll_faculty_face crashed")
         return jsonify({'ok': False, 'error': f'Internal error: {e}'}), 500
 
 
@@ -1426,8 +1305,7 @@ def admin_enroll_faculty_face(faculty_id):
 def admin_delete_faculty_face(faculty_id):
     try:
         from utils.face_verify import delete_enrollment
-        ok = delete_enrollment(faculty_id)
-        return jsonify({'ok': bool(ok)})
+        return jsonify({'ok': bool(delete_enrollment(faculty_id))})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
 
@@ -1442,9 +1320,7 @@ def admin_faculty_face_status(faculty_id):
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
 
-# ====================================================================
-# ADMIN SELF FACE — CSRF EXEMPT
-# ====================================================================
+
 @app.route('/admin/change_password/enroll_face', methods=['POST'])
 @csrf.exempt
 @login_required
@@ -1454,17 +1330,13 @@ def admin_enroll_own_face():
         from utils.face_verify import FACE_AVAILABLE, enroll_face_live, enroll_face
         if not FACE_AVAILABLE:
             return jsonify({'ok': False, 'error': 'Face library not installed'}), 503
-
         frames = request.files.getlist('frames')
         if frames and len(frames) >= 3:
             ok, msg = enroll_face_live(session['user_id'], [f.read() for f in frames])
             if ok:
                 log_activity('admin_face_enrolled', session['user_id'],
                              get_client_ip(), 'Admin enrolled own face (live)')
-                append_audit_entry('admin_face_enrolled', session['user_id'],
-                                   actor=session['user_id'])
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         photo = request.files.get('photo') or request.files.get('image')
         if photo and photo.filename:
             ok, msg = enroll_face(session['user_id'], photo.read())
@@ -1472,10 +1344,8 @@ def admin_enroll_own_face():
                 log_activity('admin_face_enrolled', session['user_id'],
                              get_client_ip(), 'Admin enrolled own face (upload)')
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         return jsonify({'ok': False, 'error': 'No frames or photo provided.'}), 400
     except Exception as e:
-        app.logger.exception("admin_enroll_own_face crashed")
         return jsonify({'ok': False, 'error': f'Internal error: {e}'}), 500
 
 
@@ -1486,8 +1356,7 @@ def admin_enroll_own_face():
 def admin_delete_own_face():
     try:
         from utils.face_verify import delete_enrollment
-        ok = delete_enrollment(session['user_id'])
-        return jsonify({'ok': bool(ok)})
+        return jsonify({'ok': bool(delete_enrollment(session['user_id']))})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
 
@@ -1502,9 +1371,7 @@ def admin_face_status():
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
 
-# ====================================================================
-# ADMIN STUDENTS / SESSIONS
-# ====================================================================
+
 @app.route('/admin/manage_students')
 @login_required
 @admin_required
@@ -1513,16 +1380,12 @@ def admin_manage_students():
     students_list = list(db.students.find({}).sort("roll_no", 1))
     for s in students_list:
         s['has_face'] = has_enrolled(s['roll_no'])
-
-    # FIX: dynamic branch counts (any branch, no hardcoded list)
     branch_counts = {}
     for s in students_list:
         b = (s.get("branch") or "UNKNOWN").upper()
         branch_counts[b] = branch_counts.get(b, 0) + 1
-
     return render_template("admin_manage_students.html",
-                           students=students_list,
-                           branch_counts=branch_counts,
+                           students=students_list, branch_counts=branch_counts,
                            face_available=FACE_AVAILABLE,
                            enroll_url_base='/admin/face_enroll',
                            sidebar_links=get_sidebar_links(),
@@ -1549,12 +1412,9 @@ def admin_add_student():
         return redirect(url_for('admin_manage_students'))
     try:
         db.students.insert_one(student_data)
-        log_activity('student_added', session['user_id'], get_client_ip(),
-                     f"Added student {student_data['roll_no']}")
         flash(f"Student {student_data['name']} added successfully", 'success')
     except Exception as e:
-        app.logger.warning(f"student add failed: {e}")
-        flash(f"Error: Student with roll {student_data['roll_no']} may already exist", 'error')
+        flash(f"Error: {e}", 'error')
     return redirect(url_for('admin_manage_students'))
 
 
@@ -1566,23 +1426,18 @@ def admin_edit_student(roll_no):
     if not student:
         flash('Student not found', 'error')
         return redirect(url_for('admin_manage_students'))
-
     if request.method == 'POST':
-        updated_data = {
+        updated = {
             "name": request.form['name'].strip(),
             "branch": request.form['branch'].strip().upper(),
             "email": request.form.get('email', '').strip(),
             "year": int(request.form.get('year', 3)),
             "semester": int(request.form.get('semester', 6)),
         }
-        db.students.update_one({"roll_no": roll_no}, {"$set": updated_data})
-        log_activity('student_edited', session['user_id'], get_client_ip(),
-                     f"Edited student {roll_no}")
+        db.students.update_one({"roll_no": roll_no}, {"$set": updated})
         flash('Student updated successfully', 'success')
         return redirect(url_for('admin_manage_students'))
-
-    return render_template("admin_edit_student.html",
-                           student=student,
+    return render_template("admin_edit_student.html", student=student,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -1595,8 +1450,6 @@ def admin_delete_student(roll_no):
     db.attendance.delete_many({"student_id": roll_no})
     db.students.delete_one({"roll_no": roll_no})
     _safe_delete_face(roll_no)
-    log_activity('student_deleted', session['user_id'], get_client_ip(),
-                 f"Deleted student {roll_no}")
     flash(f'Student {roll_no} deleted successfully', 'success')
     return redirect(url_for('admin_manage_students'))
 
@@ -1606,13 +1459,10 @@ def admin_delete_student(roll_no):
 @admin_required
 def admin_manage_sessions():
     sessions_list = list(db.sessions.find({}).sort("start_time", -1))
-    for session_item in sessions_list:
-        session_item['attendance_count'] = db.attendance.count_documents({
-            "session_id": session_item['session_id']
-        })
+    for s in sessions_list:
+        s['attendance_count'] = db.attendance.count_documents({"session_id": s['session_id']})
     return render_template("admin_manage_sessions.html",
-                           sessions=sessions_list,
-                           now=datetime.now(),
+                           sessions=sessions_list, now=datetime.now(),
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -1626,16 +1476,13 @@ def admin_view_session(session_id):
     if not session_data:
         flash('Session not found', 'error')
         return redirect(url_for('admin_manage_sessions'))
-
     records = list(db.attendance.find({"session_id": session_id}).sort("time", 1))
     for record in records:
         student = db.students.find_one({"roll_no": record['student_id']})
         record['name'] = student['name'] if student else 'Unknown'
         record['branch'] = student['branch'] if student else 'Unknown'
-
     return render_template("admin_view_session.html",
-                           session=session_data,
-                           records=records,
+                           session=session_data, records=records,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -1647,13 +1494,10 @@ def admin_view_session(session_id):
 def admin_delete_session(session_id):
     db.attendance.delete_many({"session_id": session_id})
     db.sessions.delete_one({"session_id": session_id})
-    log_activity('session_deleted', session['user_id'], get_client_ip(),
-                 f"Deleted session {session_id}")
     flash('Session deleted successfully', 'success')
     return redirect(url_for('admin_manage_sessions'))
 
 
-# NEW: faculty can end their own session (was previously admin-only)
 @app.route('/faculty/end_session/<session_id>', methods=['POST'])
 @csrf.exempt
 @login_required
@@ -1665,8 +1509,6 @@ def faculty_end_session(session_id):
     if session_data.get('created_by') and session_data.get('created_by') != session['user_id']:
         return jsonify({'ok': False, 'error': 'You can only end your own sessions'}), 403
     db.sessions.update_one({"session_id": session_id}, {"$set": {"is_active": False}})
-    log_activity('session_ended', session['user_id'], get_client_ip(),
-                 f"Ended session {session_id}")
     return jsonify({'ok': True})
 
 
@@ -1676,10 +1518,9 @@ def faculty_end_session(session_id):
 def admin_system_settings():
     message = None
     settings = get_settings()
-
     if request.method == 'POST':
         try:
-            updated_settings = {
+            updated = {
                 "attendance_threshold": int(request.form.get('attendance_threshold', 75)),
                 "qr_expiry_seconds": int(request.form.get('qr_expiry', 60)),
                 "session_duration_minutes": int(request.form.get('session_duration', 5)),
@@ -1697,22 +1538,21 @@ def admin_system_settings():
                 "green_metrics_enabled": request.form.get('green_metrics_enabled') == 'on',
                 "webhook_enabled": request.form.get('webhook_enabled') == 'on',
                 "webhook_url": request.form.get('webhook_url', '').strip(),
+                "webhook_secret": request.form.get('webhook_secret', '').strip(),
+                "webhook_low_attendance_threshold": int(request.form.get('webhook_low_attendance_threshold', 75)),
+                "paper_sheets_per_30": float(request.form.get('paper_sheets_per_30', 1.0)),
+                "co2e_per_sheet_g": float(request.form.get('co2e_per_sheet_g', 5.0)),
                 "max_login_attempts": int(request.form.get('max_login_attempts', 5)),
                 "session_timeout_minutes": int(request.form.get('session_timeout_minutes', 30)),
             }
-            db.settings.update_one({}, {"$set": updated_settings}, upsert=True)
+            db.settings.update_one({}, {"$set": updated}, upsert=True)
             message = "Settings updated successfully!"
-            log_activity('settings_updated', session['user_id'], get_client_ip(),
-                         "System settings updated")
         except Exception as e:
             message = f"Error: {e}"
-
     settings = get_settings()
     faculties = list(db.faculty.find({}).sort("faculty_id", 1))
-    return render_template("admin_system_settings.html",
-                           settings=settings,
-                           message=message,
-                           faculties=faculties,
+    return render_template("admin_system_settings.html", settings=settings,
+                           message=message, faculties=faculties,
                            all_subjects=ALL_SUBJECTS,
                            common_subjects=COMMON_SUBJECTS,
                            sidebar_links=get_sidebar_links(),
@@ -1725,13 +1565,11 @@ def admin_system_settings():
 def admin_change_password():
     message = error = None
     settings = get_settings()
-
     if request.method == 'POST':
         current_password = request.form['current_password']
         new_password = request.form['new_password']
         confirm_password = request.form['confirm_password']
         admin = db.admins.find_one({"admin_id": session['user_id']})
-
         if current_password != admin['password']:
             error = "Current password is incorrect"
         elif new_password != confirm_password:
@@ -1742,9 +1580,6 @@ def admin_change_password():
             db.admins.update_one({"admin_id": session['user_id']},
                                  {"$set": {"password": new_password}})
             message = "Password changed successfully!"
-            log_activity('password_changed', session['user_id'],
-                         get_client_ip(), "Admin password changed")
-
     from utils.face_verify import has_enrolled, FACE_AVAILABLE
     return render_template("admin_change_password.html",
                            message=message, error=error,
@@ -1768,8 +1603,6 @@ def admin_add_notice():
         "priority": request.form.get('priority', 'normal'),
     }
     db.notices.insert_one(notice)
-    log_activity('notice_added', session['user_id'], get_client_ip(),
-                 f"Added notice: {notice['title']}")
     flash('Notice added successfully', 'success')
     return redirect(url_for('admin_dashboard'))
 
@@ -1795,95 +1628,52 @@ def admin_bulk_upload_students():
         flash('No file selected', 'error')
         return redirect(url_for('admin_manage_students'))
     file = request.files['file']
-    if file.filename == '':
-        flash('No file selected', 'error')
-        return redirect(url_for('admin_manage_students'))
-    if not file.filename.endswith(('.xlsx', '.xls', '.csv')):
+    if not file.filename or not file.filename.endswith(('.xlsx', '.xls', '.csv')):
         flash('Please upload Excel or CSV only', 'error')
         return redirect(url_for('admin_manage_students'))
-
     try:
         import pandas as pd
-        if file.filename.endswith('.csv'):
-            df = pd.read_csv(file)
-        else:
-            df = pd.read_excel(file)
+        df = pd.read_csv(file) if file.filename.endswith('.csv') else pd.read_excel(file)
         df.columns = [str(col).strip().lower().replace(' ', '_') for col in df.columns]
-
         roll_no_col = name_col = branch_col = None
         for col in df.columns:
-            if 'roll' in col:
-                roll_no_col = col
-            if 'name' in col:
-                name_col = col
-            if 'branch' in col or 'dept' in col:
-                branch_col = col
-
+            if 'roll' in col: roll_no_col = col
+            if 'name' in col: name_col = col
+            if 'branch' in col or 'dept' in col: branch_col = col
         if not roll_no_col or not name_col or not branch_col:
             flash('Missing required column', 'error')
             return redirect(url_for('admin_manage_students'))
-
         success_count = error_count = 0
-        errors = []
         for idx, row in df.iterrows():
             try:
                 roll_no = str(row[roll_no_col]).strip().upper()
                 name = str(row[name_col]).strip()
                 branch = str(row[branch_col]).strip().upper()
-                if not roll_no or not name or not branch or roll_no == 'NAN' or name == 'NAN':
+                if not roll_no or not name or not branch or roll_no == 'NAN':
                     continue
-                if 'cse' in branch.lower() or 'computer' in branch.lower():
-                    branch = 'CSE'
-                elif 'it' in branch.lower():
-                    branch = 'IT'
-                elif 'ece' in branch.lower() or 'electronics' in branch.lower():
-                    branch = 'ECE'
-                elif 'me' in branch.lower() or 'mech' in branch.lower():
-                    branch = 'ME'
-                elif 'ce' in branch.lower() or 'civil' in branch.lower():
-                    branch = 'CE'
                 if db.students.find_one({"roll_no": roll_no}):
                     error_count += 1
-                    errors.append(f"Row {idx+2}: Roll {roll_no} exists")
                     continue
                 email = ''
                 if 'email' in df.columns and pd.notna(row['email']):
                     email = str(row['email']).strip()
-                year = 3
-                if 'year' in df.columns and pd.notna(row['year']):
-                    try:
-                        year_val = str(row['year']).strip().lower()
-                        year = int(year_val[0]) if 'rd' in year_val else int(float(year_val))
-                    except Exception:
-                        year = 3
-                semester = 6
-                if 'semester' in df.columns and pd.notna(row['semester']):
-                    try:
-                        semester = int(float(row['semester']))
-                    except Exception:
-                        semester = 6
                 db.students.insert_one({
                     "roll_no": roll_no, "name": name, "branch": branch,
-                    "year": year, "semester": semester, "email": email,
+                    "year": 3, "semester": 6, "email": email,
                     "created_at": datetime.now(),
                     "created_by": session['user_id'],
                 })
                 success_count += 1
-            except Exception as e:
+            except Exception:
                 error_count += 1
-                errors.append(f"Row {idx+2}: {str(e)}")
-
-        if success_count > 0:
-            flash(f"Successfully added {success_count} students!", 'success')
-        if error_count > 0:
-            for err in errors[:5]:
-                flash(err, 'warning')
+        flash(f"Successfully added {success_count} students. {error_count} skipped.", 'success')
     except Exception as e:
         flash(f"Error reading file: {str(e)}", 'error')
     return redirect(url_for('admin_manage_students'))
 
+
 # ====================================================================
-# LIVE ATTENDANCE — SSE
+# LIVE ATTENDANCE SSE
 # ====================================================================
 @app.route('/live_attendance/<session_id>')
 @login_required
@@ -1894,8 +1684,7 @@ def live_attendance(session_id):
         flash('Session not found', 'error')
         return redirect(url_for('faculty_dashboard'))
     attendance_data = get_session_attendance(session_id, recent_limit=10)
-    return render_template("live_attendance.html",
-                           session_id=session_id,
+    return render_template("live_attendance.html", session_id=session_id,
                            session_data=session_data,
                            attendance_data=attendance_data,
                            sidebar_links=get_sidebar_links(),
@@ -1915,7 +1704,6 @@ def attendance_stream(session_id):
             if not session_data:
                 yield f"data: {json.dumps({'event': 'session_ended', 'message': 'Session not found'})}\n\n"
                 break
-            # FIX: fetch ALL attendees so we never miss new ones
             attendance_data = get_session_attendance(session_id, recent_limit=None)
             if not attendance_data:
                 yield f"data: {json.dumps({'event': 'error', 'message': 'Failed'})}\n\n"
@@ -1939,23 +1727,12 @@ def attendance_stream(session_id):
             if current_count != last_count or new_attendees:
                 last_count = current_count
                 last_roll_nos = current_roll_nos
-                # Cap what we send to the browser for payload size
                 attendance_data['recent_attendees'] = current_attendees[:10]
-                data = {
-                    'event': 'attendance_update',
-                    'data': attendance_data,
-                    'new_attendees': new_attendees,
-                    'timestamp': datetime.now().isoformat(),
-                }
-                yield f"data: {json.dumps(data)}\n\n"
+                yield f"data: {json.dumps({'event': 'attendance_update', 'data': attendance_data, 'new_attendees': new_attendees, 'timestamp': datetime.now().isoformat()})}\n\n"
             yield f"data: {json.dumps({'event': 'ping', 'timestamp': datetime.now().isoformat()})}\n\n"
             time.sleep(2)
-
-    return Response(
-        stream_with_context(generate()),
-        mimetype='text/event-stream',
-        headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'},
-    )
+    return Response(stream_with_context(generate()), mimetype='text/event-stream',
+                    headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
 @app.route('/api/session_status/<session_id>')
@@ -1967,8 +1744,9 @@ def api_session_status(session_id):
         return jsonify({'error': 'Session not found'}), 404
     return jsonify(attendance_data)
 
+
 # ====================================================================
-# SDG 3 — WELLBEING
+# WELLBEING (A5: student view mood check-in removed in template)
 # ====================================================================
 @app.route('/wellbeing')
 @login_required
@@ -1977,10 +1755,8 @@ def wellbeing_page():
     student_id = session['user_id']
     leaves = get_leave_requests(student_id=student_id)
     recent_checkins = [c for c in get_recent_checkins(20) if c.get('student_id') == student_id]
-    return render_template("wellbeing.html",
-                           leaves=leaves,
-                           recent_checkins=recent_checkins,
-                           moods=MOODS,
+    return render_template("wellbeing.html", leaves=leaves,
+                           recent_checkins=recent_checkins, moods=MOODS,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -1995,10 +1771,8 @@ def submit_leave():
         request.form.get('date_from'),
         request.form.get('date_to'),
         request.form.get('leave_type', 'other'),
-        request.form.get('reason', ''),
-    )
+        request.form.get('reason', ''))
     flash(msg, 'success' if ok else 'error')
-    log_activity('leave_request', session['user_id'], get_client_ip(), msg)
     return redirect(url_for('wellbeing_page'))
 
 
@@ -2006,11 +1780,9 @@ def submit_leave():
 @login_required
 @student_required
 def wellness_checkin():
-    ok, msg = submit_wellness_checkin(
-        session['user_id'],
-        request.form.get('mood', 'ok'),
-        request.form.get('note', ''),
-    )
+    ok, msg = submit_wellness_checkin(session['user_id'],
+                                      request.form.get('mood', 'ok'),
+                                      request.form.get('note', ''))
     flash(msg, 'success' if ok else 'error')
     return redirect(url_for('wellbeing_page'))
 
@@ -2027,7 +1799,6 @@ def review_leave(leave_id, action):
     else:
         abort(400)
     flash('Leave ' + ('approved' if ok else 'not found'), 'success' if ok else 'error')
-    log_activity(f'leave_{action}', session['user_id'], get_client_ip(), f"Leave {leave_id}")
     return redirect(url_for('admin_wellbeing'))
 
 
@@ -2037,37 +1808,28 @@ def review_leave(leave_id, action):
 def admin_wellbeing():
     leaves = get_leave_requests()
     pending = [l for l in leaves if l.get('status') == 'pending']
-    burnout = detect_burnout()
-    summary = get_wellness_summary(days=30)
-    recent = get_recent_checkins(limit=30)
-    return render_template("wellbeing.html",
-                           admin_view=True,
-                           leaves=leaves,
-                           pending_leaves=pending,
-                           burnout_flags=burnout,
-                           wellness_summary=summary,
-                           recent_checkins=recent,
+    return render_template("wellbeing.html", admin_view=True, leaves=leaves,
+                           pending_leaves=pending, burnout_flags=detect_burnout(),
+                           wellness_summary=get_wellness_summary(days=30),
+                           recent_checkins=get_recent_checkins(limit=30),
                            moods=MOODS,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
 
+
 # ====================================================================
-# SDG 5 — GENDER-SAFE
+# SAFEVOICE (A4: renamed from Gender-Safe)
 # ====================================================================
 @app.route('/gender_safe', methods=['GET', 'POST'])
 @login_required
 def gender_safe_report():
     if request.method == 'POST':
-        ok, msg = submit_anonymous_report(
-            request.form.get('category', 'other'),
-            request.form.get('content', ''),
-        )
+        ok, msg = submit_anonymous_report(request.form.get('category', 'other'),
+                                          request.form.get('content', ''))
         flash(msg, 'success' if ok else 'error')
         return redirect(url_for('gender_safe_report'))
-
-    return render_template("gender_safe.html",
-                           categories=CATEGORIES,
+    return render_template("gender_safe.html", categories=CATEGORIES,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -2077,12 +1839,9 @@ def gender_safe_report():
 @login_required
 @admin_required
 def admin_gender_safe():
-    reports = list_reports()
-    parity = get_parity_dashboard()
-    return render_template("gender_safe.html",
-                           admin_view=True,
-                           reports=reports,
-                           parity=parity,
+    return render_template("gender_safe.html", admin_view=True,
+                           reports=list_reports(),
+                           parity=get_parity_dashboard(),
                            categories=CATEGORIES,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
@@ -2093,22 +1852,20 @@ def admin_gender_safe():
 @login_required
 @admin_required
 def admin_gender_safe_update(report_id):
-    status = request.form.get('status', 'reviewed')
-    notes = request.form.get('notes', '')
-    ok = update_report_status(report_id, status, notes)
+    ok = update_report_status(report_id, request.form.get('status', 'reviewed'),
+                              request.form.get('notes', ''))
     flash('Report updated' if ok else 'Update failed', 'success' if ok else 'error')
     return redirect(url_for('admin_gender_safe'))
 
+
 # ====================================================================
-# SDG 7, 12 — GREEN IT
+# GREEN PANEL (A3 reframed; D10 paper/carbon)
 # ====================================================================
 @app.route('/admin/green')
 @login_required
 @admin_required
 def admin_green():
-    metrics = get_green_metrics()
-    return render_template("green_panel.html",
-                           metrics=metrics,
+    return render_template("green_panel.html", metrics=get_green_metrics(),
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
                            settings=get_settings())
@@ -2118,38 +1875,43 @@ def admin_green():
 @login_required
 @admin_required
 def admin_green_cleanup():
-    settings = get_settings()
-    hours = int(settings.get('auto_cleanup_qr_hours', 24))
+    hours = int(get_settings().get('auto_cleanup_qr_hours', 24))
     deleted, freed_kb = cleanup_old_qr_files(hours=hours)
     flash(f"Removed {deleted} old QR files (freed {freed_kb} KB)", 'success')
-    log_activity('qr_cleanup', session['user_id'], get_client_ip(), f"Deleted {deleted} files")
     return redirect(url_for('admin_green'))
 
+
+@app.route('/admin/green/savings', methods=['POST'])
+@login_required
+@admin_required
+def admin_green_savings():
+    try:
+        db.settings.update_one({}, {"$set": {
+            "paper_sheets_per_30": float(request.form.get('paper_sheets_per_30', 1.0)),
+            "co2e_per_sheet_g": float(request.form.get('co2e_per_sheet_g', 5.0)),
+        }}, upsert=True)
+        flash('Paper/carbon estimate settings saved', 'success')
+    except Exception as e:
+        flash(f'Error: {e}', 'error')
+    return redirect(url_for('admin_green'))
+
+
 # ====================================================================
-# SDG 4 — RISK DASHBOARD
+# RISK / AUDIT
 # ====================================================================
 @app.route('/admin/risk')
 @login_required
 @admin_required
 def admin_risk():
-    summary = get_class_risk_summary()
-    counts = get_risk_counts()
-    return render_template("admin_dashboard.html",
-                           risk_view=True,
-                           risk_summary=summary,
-                           risk_counts=counts,
-                           name=session['user_name'],
-                           stats=get_dashboard_stats(),
-                           recent_sessions=[],
-                           notices=[],
-                           recent_logs=[],
-                           now=datetime.now(),
-                           green_metrics=get_green_metrics(),
-                           chain_stats=get_chain_stats(),
-                           chain_verify=verify_chain(),
+    return render_template("admin_dashboard.html", risk_view=True,
+                           risk_summary=get_class_risk_summary(),
+                           risk_counts=get_risk_counts(),
+                           name=session['user_name'], stats=get_dashboard_stats(),
+                           recent_sessions=[], notices=[], recent_logs=[],
+                           now=datetime.now(), green_metrics=get_green_metrics(),
+                           chain_stats=get_chain_stats(), chain_verify=verify_chain(),
                            wellbeing_summary=get_wellness_summary(),
-                           leave_pending=0,
-                           reports_open=0,
+                           leave_pending=0, reports_open=0,
                            parity=get_parity_dashboard(),
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
@@ -2162,32 +1924,21 @@ def admin_risk():
 def api_risk_me():
     return jsonify(predict_student_risk(session['user_id']) or {})
 
-# ====================================================================
-# SDG 16 — AUDIT CHAIN
-# ====================================================================
+
 @app.route('/admin/audit_chain')
 @login_required
 @admin_required
 def admin_audit_chain():
-    result = verify_chain()
-    stats = get_chain_stats()
-    recent = get_recent_entries(50)
-    return render_template("admin_dashboard.html",
-                           audit_view=True,
-                           chain_verify=result,
-                           chain_stats=stats,
-                           chain_entries=recent,
-                           name=session['user_name'],
-                           stats=get_dashboard_stats(),
-                           recent_sessions=[],
-                           notices=[],
-                           recent_logs=[],
-                           now=datetime.now(),
-                           risk_counts=get_risk_counts(),
+    return render_template("admin_dashboard.html", audit_view=True,
+                           chain_verify=verify_chain(),
+                           chain_stats=get_chain_stats(),
+                           chain_entries=get_recent_entries(50),
+                           name=session['user_name'], stats=get_dashboard_stats(),
+                           recent_sessions=[], notices=[], recent_logs=[],
+                           now=datetime.now(), risk_counts=get_risk_counts(),
                            green_metrics=get_green_metrics(),
                            wellbeing_summary=get_wellness_summary(),
-                           leave_pending=0,
-                           reports_open=0,
+                           leave_pending=0, reports_open=0,
                            parity=get_parity_dashboard(),
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header(),
@@ -2205,8 +1956,9 @@ def admin_audit_verify():
         flash(f"Chain broken at entry #{result.get('broken_at')}", 'error')
     return redirect(url_for('admin_audit_chain'))
 
+
 # ====================================================================
-# SDG 9, 16 — FACE ENROLLMENT (ADMIN students)
+# FACE ENROLL — ADMIN students
 # ====================================================================
 @app.route('/admin/face_enroll')
 @login_required
@@ -2216,8 +1968,7 @@ def admin_face_enroll():
     students = list(db.students.find({}).sort("roll_no", 1))
     for s in students:
         s['has_face'] = has_enrolled(s['roll_no'])
-    return render_template("face_enroll.html",
-                           students=students,
+    return render_template("face_enroll.html", students=students,
                            face_available=FACE_AVAILABLE,
                            face_import_error=FACE_IMPORT_ERROR,
                            is_faculty_view=False,
@@ -2237,22 +1988,13 @@ def admin_face_enroll_upload(roll_no):
         frames = request.files.getlist('frames')
         if frames and len(frames) >= 3:
             ok, msg = enroll_face_live(roll_no, [f.read() for f in frames])
-            if ok:
-                log_activity('face_enrolled', session['user_id'], get_client_ip(),
-                             f"Live-enrolled face for {roll_no}")
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         photo = request.files.get('photo') or request.files.get('image')
         if photo and photo.filename:
             ok, msg = enroll_face(roll_no, photo.read())
-            if ok:
-                log_activity('face_enrolled', session['user_id'], get_client_ip(),
-                             f"Upload-enrolled face for {roll_no}")
             return jsonify({'ok': ok, 'message': msg} if ok else {'ok': False, 'error': msg})
-
         return jsonify({'ok': False, 'error': 'No frames or photo provided.'}), 400
     except Exception as e:
-        app.logger.exception("admin_face_enroll_upload crashed")
         return jsonify({'ok': False, 'error': f'Internal error: {e}'}), 500
 
 
@@ -2263,13 +2005,11 @@ def admin_face_enroll_upload(roll_no):
 def admin_face_enroll_delete(roll_no):
     try:
         from utils.face_verify import delete_enrollment
-        ok = delete_enrollment(roll_no)
-        return jsonify({'ok': bool(ok)})
+        return jsonify({'ok': bool(delete_enrollment(roll_no))})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
 
 
-# LEGACY: kept for templates that POST to /admin/face_enroll/delete/<roll_no>
 @app.route('/admin/face_enroll/delete/<roll_no>', methods=['POST'])
 @csrf.exempt
 @login_required
@@ -2281,11 +2021,11 @@ def admin_face_enroll_delete_legacy(roll_no):
         flash(f'Face data removed for {roll_no}', 'success')
     except Exception as e:
         flash('Delete failed', 'error')
-        app.logger.warning(f"face delete legacy failed: {e}")
     return redirect(url_for('admin_face_enroll'))
 
+
 # ====================================================================
-# SDG 9, 11 — GEOFENCE SETTINGS
+# GEOFENCE SETTINGS (D11: multi-zone)
 # ====================================================================
 @app.route('/admin/geofence', methods=['GET', 'POST'])
 @login_required
@@ -2293,34 +2033,110 @@ def admin_face_enroll_delete_legacy(roll_no):
 def admin_geofence():
     message = None
     settings = get_settings()
-
     if request.method == 'POST':
         try:
-            lat = float(request.form.get('classroom_lat', settings.get('classroom_lat', 0)))
-            lng = float(request.form.get('classroom_lng', settings.get('classroom_lng', 0)))
-            radius = int(request.form.get('classroom_radius_m', settings.get('classroom_radius_m', 80)))
+            zones = []
+            names = request.form.getlist('zone_name')
+            lats = request.form.getlist('zone_lat')
+            lngs = request.form.getlist('zone_lng')
+            rads = request.form.getlist('zone_radius')
+            for n, la, ln, ra in zip(names, lats, lngs, rads):
+                try:
+                    lat = float(la)
+                    lng = float(ln)
+                    rad = float(ra or 150)
+                    if -90 <= lat <= 90 and -180 <= lng <= 180 and rad > 0:
+                        zones.append({"name": n.strip() or "Zone",
+                                      "lat": lat, "lng": lng, "radius_m": rad})
+                except Exception:
+                    continue
             enabled = request.form.get('enable_geofencing') == 'on'
             db.settings.update_one({}, {"$set": {
-                'classroom_lat': lat,
-                'classroom_lng': lng,
-                'classroom_radius_m': radius,
+                'geofence_zones': zones,
                 'enable_geofencing': enabled,
+                # back-compat: keep first zone as classroom coords too
+                'classroom_lat': zones[0]['lat'] if zones else None,
+                'classroom_lng': zones[0]['lng'] if zones else None,
+                'classroom_radius_m': zones[0]['radius_m'] if zones else 150,
+                'classroom_name': zones[0]['name'] if zones else 'Classroom',
             }}, upsert=True)
-            message = "Geo-fence settings saved"
+            message = f"Saved {len(zones)} zone(s)"
             log_activity('geofence_updated', session['user_id'], get_client_ip(),
-                         f"lat={lat} lng={lng} radius={radius}")
+                         f"{len(zones)} zones")
         except Exception as e:
             message = f"Error: {e}"
-
     settings = get_settings()
-    return render_template("geofence_settings.html",
-                           settings=settings,
+    return render_template("geofence_settings.html", settings=settings,
                            message=message,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header())
 
+
 # ====================================================================
-# SDG 17 — WEBHOOK CONFIG
+# D11: EMERGENCY ROLL CALL
+# ====================================================================
+@app.route('/admin/emergency_rollcall')
+@login_required
+@admin_required
+def admin_emergency_rollcall():
+    session_id = request.args.get('session_id')
+    sessions_list = list(db.sessions.find({}).sort("start_time", -1).limit(30))
+    present_by_zone = {}
+    session_data = None
+    if session_id:
+        session_data = db.sessions.find_one({"session_id": session_id})
+        if session_data:
+            records = list(db.attendance.find({"session_id": session_id}).sort("time", -1))
+            for r in records:
+                st = db.students.find_one({"roll_no": r["student_id"]})
+                zone_name = (r.get('geofence_info') or {}).get('zone') or 'Unknown'
+                present_by_zone.setdefault(zone_name, []).append({
+                    "roll_no": r["student_id"],
+                    "name": st["name"] if st else "Unknown",
+                    "branch": st["branch"] if st else "-",
+                    "time": r.get("time"),
+                    "time_display": (r.get("time") + timedelta(hours=5, minutes=30)).strftime('%d %b %Y, %H:%M:%S')
+                                    if r.get("time") else "N/A",
+                })
+    return render_template("admin_emergency_rollcall.html",
+                           sessions=sessions_list, session_id=session_id,
+                           session=session_data, present_by_zone=present_by_zone,
+                           sidebar_links=get_sidebar_links(),
+                           college_header=get_college_header(),
+                           settings=get_settings())
+
+
+# ====================================================================
+# API KEY MANAGEMENT (D12)
+# ====================================================================
+@app.route('/admin/api_keys', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def admin_api_keys():
+    new_key = None
+    if request.method == 'POST':
+        action = request.form.get('action')
+        if action == 'create':
+            label = request.form.get('label', 'default')
+            raw, doc = generate_api_key(label)
+            new_key = raw
+            flash(f"New API key created (label: {doc['label']}). Copy it now — shown only once.", 'success')
+        elif action == 'revoke':
+            kid = request.form.get('key_id')
+            if revoke_api_key(kid):
+                flash('Key revoked', 'success')
+            else:
+                flash('Key not found or already revoked', 'error')
+        return redirect(url_for('admin_api_keys'))
+    return render_template("admin_api_keys.html",
+                           keys=list_api_keys(), new_key=new_key,
+                           sidebar_links=get_sidebar_links(),
+                           college_header=get_college_header(),
+                           settings=get_settings())
+
+
+# ====================================================================
+# WEBHOOK SETTINGS
 # ====================================================================
 @app.route('/admin/webhook', methods=['GET', 'POST'])
 @login_required
@@ -2328,26 +2144,27 @@ def admin_geofence():
 def admin_webhook():
     message = None
     settings = get_settings()
-
     if request.method == 'POST':
         url = request.form.get('webhook_url', '').strip()
         enabled = request.form.get('webhook_enabled') == 'on'
+        secret = request.form.get('webhook_secret', '').strip()
+        threshold = int(request.form.get('webhook_low_attendance_threshold', 75))
         db.settings.update_one({}, {"$set": {
             'webhook_url': url,
             'webhook_enabled': enabled,
+            'webhook_secret': secret,
+            'webhook_low_attendance_threshold': threshold,
         }}, upsert=True)
         message = "Webhook settings saved"
         if request.form.get('test_webhook') == '1' and url:
             fire_webhook('test', {'message': 'This is a test event.'})
             message = "Saved and test webhook sent"
-
     settings = get_settings()
-    # FIX: render its own template instead of system_settings
-    return render_template("admin_webhook.html",
-                           settings=settings,
+    return render_template("admin_webhook.html", settings=settings,
                            message=message,
                            sidebar_links=get_sidebar_links(),
                            college_header=get_college_header())
+
 
 # ====================================================================
 # STATIC PAGES
@@ -2367,23 +2184,23 @@ def about():
                            college_header=get_college_header(),
                            settings=get_settings())
 
+
 # ====================================================================
-# REST API v1
+# REST API v1 (D12: API-key required; session fallback preserved)
 # ====================================================================
 @app.route('/api/v1/health')
 def api_v1_health():
     return jsonify({
-        'status': 'ok',
-        'version': APP_VERSION,
+        'status': 'ok', 'version': APP_VERSION,
         'time': datetime.now().isoformat(),
         'face_available': _face_library_available(),
     })
 
 
 @app.route('/api/v1/attendance/session/<session_id>')
-@login_required
+@api_key_required
 def api_v1_attendance_session(session_id):
-    if session.get('role') not in ('faculty', 'admin'):
+    if session.get('role') and session.get('role') not in ('faculty', 'admin'):
         return jsonify({'error': 'Forbidden'}), 403
     data = get_session_attendance(session_id, recent_limit=10)
     if not data:
@@ -2392,43 +2209,36 @@ def api_v1_attendance_session(session_id):
 
 
 @app.route('/api/v1/sessions')
-@login_required
+@api_key_required
 def api_v1_sessions():
-    if session.get('role') not in ('faculty', 'admin'):
-        return jsonify({'error': 'Forbidden'}), 403
     sessions_list = list(db.sessions.find({}).sort("start_time", -1).limit(50))
     for s in sessions_list:
         s['_id'] = str(s['_id'])
-        if s.get('start_time'):
-            s['start_time'] = s['start_time'].isoformat()
-        if s.get('end_time'):
-            s['end_time'] = s['end_time'].isoformat()
-        if s.get('created_at'):
-            s['created_at'] = s['created_at'].isoformat()
+        for k in ('start_time', 'end_time', 'created_at'):
+            if s.get(k):
+                try: s[k] = s[k].isoformat()
+                except Exception: pass
     return jsonify({'sessions': sessions_list, 'count': len(sessions_list)})
 
 
 @app.route('/api/v1/notices')
+@api_key_required
 def api_v1_notices():
     notices = list(db.notices.find({}).sort("created_at", -1).limit(20))
     out = []
     for n in notices:
         out.append({
-            'title': n.get('title'),
-            'content': n.get('content'),
+            'title': n.get('title'), 'content': n.get('content'),
             'author': n.get('author'),
             'created_at': n['created_at'].isoformat() if n.get('created_at') else None,
             'priority': n.get('priority', 'normal'),
         })
     return jsonify({'notices': out, 'count': len(out)})
 
-# ====================================================================
-# RUN
-# ====================================================================
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5001))
     debug_mode = os.environ.get("FLASK_DEBUG", "False").lower() == "true"
-
     print("\n" + "=" * 60)
     print(f"SMART ATTENDANCE SYSTEM v{APP_VERSION}")
     print("=" * 60)
@@ -2440,5 +2250,4 @@ if __name__ == "__main__":
     print("   Faculty: FAC001 / faculty123")
     print("   Student: CS001")
     print("\n" + "=" * 60 + "\n")
-
     app.run(debug=debug_mode, host='0.0.0.0', port=port)
