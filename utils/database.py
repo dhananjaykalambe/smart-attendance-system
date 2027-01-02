@@ -1,6 +1,6 @@
 # utils/database.py
 # ====================================================================
-# DATABASE UTILITIES — Production Hardened
+# DATABASE UTILITIES — Production Hardened (v4.7)
 # ====================================================================
 
 from pymongo import MongoClient
@@ -41,6 +41,9 @@ class Database:
                 "audit_chain": self.db["audit_chain"],
                 "webhook_configs": self.db["webhook_configs"],
                 "face_embeddings": self.db["face_embeddings"],
+                # v4.7 additions
+                "api_keys": self.db["api_keys"],
+                "certificates": self.db["certificates"],
             }
 
             self.connected = True
@@ -66,19 +69,16 @@ def get_db():
 
 
 def init_db(app):
-    """Initialize database with defaults + indexes. Returns True on success."""
     from config import MONGO_URI, DB_NAME, DEFAULT_SETTINGS
 
     if not db.connect(MONGO_URI, DB_NAME):
         logger.error("Database connection failed.")
         return False
 
-    # ---- Settings ----
     if db.settings.count_documents({}) == 0:
         db.settings.insert_one(dict(DEFAULT_SETTINGS))
         logger.info("Settings initialized")
 
-    # ---- Admin ----
     if db.admins.count_documents({}) == 0:
         db.admins.insert_one({
             "admin_id": "ADMIN001",
@@ -90,7 +90,6 @@ def init_db(app):
         })
         logger.info("Admin created: ADMIN001 / admin123")
 
-    # ---- Faculty ----
     if db.faculty.count_documents({}) == 0:
         db.faculty.insert_many([
             {"faculty_id": "FAC001", "name": "Prof. Rahul Khadse",
@@ -105,7 +104,6 @@ def init_db(app):
         ])
         logger.info("Faculty seeded")
 
-    # ---- Students ----
     if db.students.count_documents({}) == 0:
         db.students.insert_many([
             {"roll_no": "CS001", "name": "Alice Johnson", "branch": "CSE",
@@ -132,7 +130,6 @@ def init_db(app):
         ])
         logger.info("Students seeded")
 
-    # ---- Notice ----
     if db.notices.count_documents({}) == 0:
         db.notices.insert_one({
             "title": "Welcome to Smart Attendance System",
@@ -142,7 +139,6 @@ def init_db(app):
             "is_active": True,
             "priority": "high",
         })
-        logger.info("Sample notice created")
 
     create_indexes(db)
     logger.info("Database initialization complete")
@@ -150,7 +146,6 @@ def init_db(app):
 
 
 def create_indexes(db):
-    """Create indexes — including CRITICAL unique attendance index."""
     try:
         db.students.create_index("roll_no", unique=True)
         db.students.create_index("branch")
@@ -160,7 +155,6 @@ def create_indexes(db):
         db.sessions.create_index([("is_active", 1)])
         db.sessions.create_index("subject")
 
-        # CRITICAL: unique index prevents duplicate attendance
         db.attendance.create_index(
             [("student_id", 1), ("session_id", 1)],
             unique=True,
@@ -171,10 +165,7 @@ def create_indexes(db):
 
         db.logs.create_index("timestamp")
         db.logs.create_index("user_id")
-
         db.notices.create_index("created_at")
-
-        # New collections — helpful indexes
         db.leave_requests.create_index("student_id")
         db.leave_requests.create_index("status")
         db.wellness_checkins.create_index("student_id")
@@ -182,6 +173,12 @@ def create_indexes(db):
         db.face_embeddings.create_index("student_id", unique=True)
         db.audit_chain.create_index("timestamp")
         db.audit_chain.create_index("seq", unique=True)
+
+        # v4.7 additions
+        db.api_keys.create_index("key_hash", unique=True)
+        db.api_keys.create_index("key_id", unique=True)
+        db.certificates.create_index("cert_id", unique=True)
+        db.certificates.create_index("student_id")
 
         logger.info("Indexes ensured")
     except Exception as e:

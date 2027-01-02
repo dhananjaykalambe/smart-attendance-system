@@ -1,9 +1,7 @@
 # utils/green.py
 # ====================================================================
-# SDG 7 + 12 — GREEN IT
-# - Cache metrics (energy savings proxy)
-# - QR cleanup scheduler
-# - Config-compression awareness
+# SDG 7 + 12 — GREEN IT (v4.7)
+# Adds paper & carbon savings from real attendance records.
 # ====================================================================
 
 import os
@@ -25,9 +23,6 @@ _metrics = {
 }
 
 
-# ====================================================================
-# SIMPLE IN-PROCESS METRICS
-# ====================================================================
 def track_cache_hit():
     with _metrics_lock:
         _metrics["cache_hits"] += 1
@@ -53,11 +48,7 @@ def _maybe_reset_day():
         _metrics["last_reset"] = today
 
 
-# ====================================================================
-# QR CLEANUP
-# ====================================================================
 def cleanup_old_qr_files(hours=24, qr_folder="static/qr_codes"):
-    """Delete QR PNGs older than `hours`. Returns (deleted_count, freed_kb)."""
     if not os.path.isdir(qr_folder):
         return 0, 0
 
@@ -75,7 +66,7 @@ def cleanup_old_qr_files(hours=24, qr_folder="static/qr_codes"):
                 deleted += 1
                 freed_bytes += size
         except Exception as e:
-            logger.warning(f"QR cleanup skip {path}: {e}")
+            logger.warning("QR cleanup skip %s: %s", path, e)
 
     with _metrics_lock:
         _metrics["qr_cleanups"] += 1
@@ -84,37 +75,76 @@ def cleanup_old_qr_files(hours=24, qr_folder="static/qr_codes"):
     return deleted, round(freed_bytes / 1024, 2)
 
 
-# ====================================================================
-# GREEN METRICS SNAPSHOT
-# ====================================================================
+def get_paper_savings():
+    """Compute paper & carbon savings from real attendance records.
+
+    Defaults (editable via settings):
+        paper_sheets_per_30  = 1 sheet per 30 records per session (round up)
+        co2e_per_sheet_g     = 5 g CO2e per sheet
+    """
+    from utils.database import db
+    from utils.helpers import get_settings
+
+    settings = get_settings()
+    sheets_per_30 = float(settings.get("paper_sheets_per_30", 1.0))
+    co2_per_sheet = float(settings.get("co2e_per_sheet_g", 5.0))
+
+    total_sheets = 0.0
+    total_records = 0
+    sessions_considered = 0
+
+    try:
+        pipeline = [
+            {"$group": {"_id": "$session_id", "count": {"$sum": 1}}},
+        ]
+        agg = list(db.attendance.aggregate(pipeline))
+        for row in agg:
+            recs = int(row.get("count", 0))
+            if recs <= 0:
+                continue
+            sessions_considered += 1
+            total_records += recs
+            sheets = sheets_per_30 * ((recs + 29) // 30)  # ceil
+            total_sheets += sheets
+    except Exception as e:
+        logger.warning("get_paper_savings error: %s", e)
+
+    total_co2_g = total_sheets * co2_per_sheet
+    return {
+        "sheets_saved": round(total_sheets, 2),
+        "co2e_saved_g": round(total_co2_g, 2),
+        "co2e_saved_kg": round(total_co2_g / 1000, 4),
+        "records_considered": total_records,
+        "sessions_considered": sessions_considered,
+        "sheets_per_30": sheets_per_30,
+        "co2e_per_sheet_g": co2_per_sheet,
+        "note": "Estimates — 1 sheet per 30 records per session, 5 g CO2e/sheet.",
+    }
+
+
 def get_green_metrics():
-    """Return current energy/efficiency snapshot."""
     with _metrics_lock:
         hits = _metrics["cache_hits"]
         misses = _metrics["cache_misses"]
         total = hits + misses
         hit_ratio = round((hits / total) * 100, 1) if total > 0 else 0.0
-
-        # Rough energy estimate:
-        #   - each DB round-trip ≈ 0.05 Wh (server + network + IO)
-        #   - each cache hit saves ~1 DB round-trip
-        #   - 1000 Wh = 1 kWh
-        estimated_db_calls_saved = hits
         estimated_wh_saved = hits * 0.05
         estimated_kwh_saved = round(estimated_wh_saved / 1000, 4)
-
-        return {
+        base = {
             "cache_hits": hits,
             "cache_misses": misses,
             "cache_hit_ratio_pct": hit_ratio,
             "requests_today": _metrics["requests_today"],
             "qr_cleanups_run": _metrics["qr_cleanups"],
             "qr_files_removed": _metrics["qr_files_removed"],
-            "estimated_db_calls_saved": estimated_db_calls_saved,
+            "estimated_db_calls_saved": hits,
             "estimated_wh_saved": round(estimated_wh_saved, 2),
             "estimated_kwh_saved": estimated_kwh_saved,
-            "note": "Rough estimate for demonstration. Real numbers depend on infra.",
+            "note": "Rough energy estimate — see Green Panel for methodology.",
         }
+    # Merge paper/carbon
+    base.update(get_paper_savings())
+    return base
 
 
 def reset_metrics():
