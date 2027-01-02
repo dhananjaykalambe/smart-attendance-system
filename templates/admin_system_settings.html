@@ -67,14 +67,16 @@
 
         <div class="settings-section">
             <h3>Security &amp; Features</h3>
-            <div class="form-row">
-                <div class="form-group"><label>Max Login Attempts</label>
-                    <input type="number" name="max_login_attempts" value="{{ settings.max_login_attempts }}" min="1" max="10" required>
-                </div>
-                <div class="form-group"><label>Session Timeout (minutes)</label>
-                    <input type="number" name="session_timeout_minutes" value="{{ settings.session_timeout_minutes }}" min="5" max="120" required>
-                </div>
-            </div>
+          <div class="form-row">
+    <div class="form-group"><label>Sheets per 15 records (Green Panel estimate)</label>
+        <input type="number" step="0.1" min="0" name="paper_sheets_per_30"
+               value="{{ settings.get('paper_sheets_per_30', 1.0) }}">
+    </div>
+    <div class="form-group"><label>CO₂e per sheet (g)</label>
+        <input type="number" step="0.1" min="0" name="co2e_per_sheet_g"
+               value="{{ settings.get('co2e_per_sheet_g', 5.0) }}">
+    </div>
+</div>
 
             <div class="checkbox-group">
                 <input type="checkbox" name="enable_face_verification" id="enableFace" {% if settings.get('enable_face_verification', False) %}checked{% endif %}>

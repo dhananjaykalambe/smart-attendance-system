@@ -98,22 +98,7 @@
 </div>
 
 {% else %}
-<!-- STUDENT VIEW -->
-<div class="card">
-    <h2>🙂 How are you feeling today?</h2>
-    <form method="POST" action="/wellbeing/checkin">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="mood-picker">
-            <label class="mood-chip"><input type="radio" name="mood" value="great" style="display:none;" required><span class="mood-emoji">😊</span>Great</label>
-            <label class="mood-chip"><input type="radio" name="mood" value="ok" style="display:none;"><span class="mood-emoji">🙂</span>OK</label>
-            <label class="mood-chip"><input type="radio" name="mood" value="stressed" style="display:none;"><span class="mood-emoji">😟</span>Stressed</label>
-            <label class="mood-chip"><input type="radio" name="mood" value="burnout" style="display:none;"><span class="mood-emoji">😩</span>Burnout</label>
-        </div>
-        <textarea name="note" placeholder="Any details (optional)..." rows="2"></textarea>
-        <button type="submit" class="success">Submit Check-in</button>
-    </form>
-</div>
-
+<!-- STUDENT VIEW: Request Leave ONLY (mood check-in removed per v4.7 item A.5) -->
 <div class="card">
     <h2>🏖️ Request Leave</h2>
     <form method="POST" action="/wellbeing/leave">
@@ -159,12 +144,4 @@
 </div>
 {% endif %}
 
-<script>
-document.querySelectorAll('.mood-chip').forEach(function(chip) {
-    chip.addEventListener('click', function() {
-        document.querySelectorAll('.mood-chip').forEach(function(c) { c.classList.remove('selected'); });
-        this.classList.add('selected');
-    });
-});
-</script>
 {% endblock %}

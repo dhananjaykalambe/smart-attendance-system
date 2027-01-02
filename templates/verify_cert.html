@@ -1,0 +1,32 @@
+<!-- templates/verify_cert.html -->
+{% extends "base.html" %}
+{% block title %}Verify Certificate{% endblock %}
+{% block header %}Certificate Verification{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 700px; margin: 0 auto;">
+    {% if valid %}
+    <div class="alert alert-success" style="font-size: 15px;">
+        ✅ <strong>Valid certificate.</strong> This certificate was issued by the system.
+    </div>
+    <div class="table-container">
+        <table style="width: 100%">
+            <tr><th>Certificate ID</th><td><code>{{ cert.cert_id }}</code></td></tr>
+            <tr><th>Student</th><td>{{ cert.student_name }} ({{ cert.student_id }})</td></tr>
+            <tr><th>Branch</th><td>{{ cert.branch }}</td></tr>
+            <tr><th>Attendance Period</th>
+                <td>{{ cert.date_from or 'All time' }} → {{ cert.date_to or 'All time' }} (IST)</td></tr>
+            <tr><th>Attendance Percentage</th>
+                <td><strong>{{ cert.attendance_percentage }}%</strong>
+                    ({{ cert.sessions_attended }} / {{ cert.sessions_total }})</td></tr>
+            <tr><th>Issued On</th>
+                <td>{{ cert.issued_at.strftime('%d %b %Y, %H:%M IST') if cert.issued_at else 'N/A' }}</td></tr>
+        </table>
+    </div>
+    {% else %}
+    <div class="alert alert-danger" style="font-size: 15px;">
+        ❌ <strong>Certificate not found</strong> or has been revoked.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

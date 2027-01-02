@@ -150,27 +150,6 @@
     </div>
 </div>
 
-<div class="card">
-    <h2>🌱 Quick Stats</h2>
-    <div class="stats-grid-4">
-        <div class="green-metric-card">
-            <div class="metric-label">Cache Hit</div>
-            <div class="metric-value">{{ green_metrics.cache_hit_ratio_pct }}%</div>
-        </div>
-        <div class="green-metric-card">
-            <div class="metric-label">Est. Energy Saved</div>
-            <div class="metric-value">{{ green_metrics.estimated_wh_saved }} Wh</div>
-        </div>
-        <div class="audit-status {{ 'valid' if chain_verify.valid else 'broken' }}" style="margin:0; padding:14px;">
-            <span class="audit-icon">{{ '✅' if chain_verify.valid else '❌' }}</span>
-            <div><strong>{{ chain_verify.count }}</strong> audit entries</div>
-        </div>
-        <div class="stat-card warning" style="padding:14px;">
-            <h3 style="font-size:1.5rem;">{{ wellbeing_summary.total }}</h3>
-            <p>Check-ins (30d)</p>
-        </div>
-    </div>
-</div>
 
 {% endif %}
 {% endblock %}

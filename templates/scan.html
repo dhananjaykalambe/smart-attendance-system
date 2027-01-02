@@ -1,7 +1,6 @@
 <!-- templates/scan.html -->
 {% extends "base.html" %}
 {% block title %}Scan QR — Smart Attendance{% endblock %}
-
 {% block header %}📷 QR Code Scanner{% endblock %}
 
 {% block extra_css %}
@@ -28,26 +27,19 @@
         margin: 15px 0; text-align: left; border-left: 4px solid var(--primary);
     }
     .scan-instructions p { margin: 5px 0; color: var(--text-primary); font-size: 13px; }
-    .selfie-section {
-        background: var(--warning-soft); border: 2px dashed var(--warning);
-        border-radius: var(--radius-md); padding: 16px; margin: 16px 0; text-align: left;
+    .queue-item {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 10px 14px; border-bottom: 1px solid var(--border-color);
+        font-size: 13px; gap: 10px;
     }
-    .selfie-section h3 { color: var(--warning-dark); margin-bottom: 8px; font-size: 15px; }
-    .selfie-section input[type="file"] {
-        background: white; padding: 10px; border-radius: var(--radius-sm);
-        border: 1px solid var(--border-color); width: 100%;
-    }
-    .selfie-preview {
-        margin-top: 12px; display: none; text-align: center;
-    }
-    .selfie-preview.show { display: block; }
-    .selfie-preview img {
-        max-width: 150px; border-radius: var(--radius-md);
-        border: 3px solid var(--success);
-    }
-    .selfie-preview .ok-label {
-        color: var(--success-dark); font-weight: 600; font-size: 13px; margin-top: 6px;
-    }
+    .queue-item:last-child { border-bottom: none; }
+    .queue-item .qi-meta { color: var(--text-muted); font-size: 11px; }
+    .queue-status { padding: 2px 10px; border-radius: 12px; font-weight: 700; font-size: 11px; }
+    .queue-status.pending  { background: var(--warning-soft); color: var(--warning-dark); }
+    .queue-status.synced   { background: var(--success-soft); color: var(--success-dark); }
+    .queue-status.rejected { background: var(--danger-soft); color: var(--danger-dark); }
+    .queue-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .offline-banner.show { display: block; }
 </style>
 {% endblock %}
 
@@ -60,30 +52,14 @@
 
     <div class="scan-instructions">
         <p><strong>📌 Instructions:</strong></p>
-        <p>1. {% if settings.enable_face_verification %}Take a selfie first {% endif %}Point your camera at the QR code</p>
-        <p>2. Wait for the scanner to detect and read the QR code</p>
-        <p>3. Your attendance will be marked automatically</p>
-        <p>4. You will be redirected to your dashboard</p>
+        <p>1. Allow location access (needed for geo-fencing)</p>
+        <p>2. Point your camera at the QR code</p>
+        <p>3. Attendance will be marked automatically</p>
+        <p>4. Offline? Your scan is saved and syncs when you're back online</p>
     </div>
-
-    {% if settings.enable_face_verification %}
-    <div class="selfie-section">
-        <h3>📸 Step 1 — Take a Selfie</h3>
-        <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 10px;">
-            For anti-proxy verification, please take a clear selfie before scanning the QR.
-        </p>
-        <input type="file" id="selfieInput" accept="image/*" capture="user">
-        <div class="selfie-preview" id="selfiePreview">
-            <img id="selfieImg" src="" alt="Selfie preview">
-            <div class="ok-label">✅ Selfie captured</div>
-        </div>
-    </div>
-    {% endif %}
 
     <div id="reader"></div>
-
     <div id="scanStatus" class="scan-status"></div>
-
     <div id="locationStatus" class="location-status">📍 Detecting location...</div>
 
     <p style="margin-top: 15px; font-size: 12px; color: var(--text-muted);">
@@ -91,12 +67,34 @@
     </p>
 </div>
 
+<div class="card" id="queueCard" style="display: none;">
+    <h2>📶 Offline Queue</h2>
+    <p style="color: var(--text-secondary); font-size: 12.5px; margin-bottom: 10px;">
+        Scans you took while offline. They will sync automatically when online,
+        and the server will validate each one.
+    </p>
+    <div id="queueList"></div>
+    <div class="queue-actions">
+        <button type="button" onclick="syncQueue()" class="btn-small success" style="width:auto;">Sync Now</button>
+        <button type="button" onclick="clearQueue()" class="btn-small" style="width:auto; background: var(--gray);">Clear</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script>
-// ================================================================
-// GEOLOCATION
-// ================================================================
-let userLat = null, userLng = null;
+// ====================================================================
+// STATE
+// ====================================================================
+let userLat = null, userLng = null, userAcc = null;
+let scanner = null;
+let isProcessing = false;
+const STORAGE_KEY = 'offline_scans_v1';
+
+// ====================================================================
+// GEOLOCATION — B2 fix: high accuracy, fresh reading
+// ====================================================================
 (function initGeo() {
     const el = document.getElementById('locationStatus');
     if (!navigator.geolocation) {
@@ -108,55 +106,136 @@ let userLat = null, userLng = null;
         function (position) {
             userLat = position.coords.latitude;
             userLng = position.coords.longitude;
-            el.textContent = '📍 Location detected ✓';
+            userAcc = position.coords.accuracy || null;
+            const accStr = userAcc ? ` (±${Math.round(userAcc)}m)` : '';
+            el.textContent = `📍 Location detected${accStr}`;
             el.className = 'location-status success';
         },
         function (error) {
             let message = '⚠️ Location detection failed.';
             switch (error.code) {
                 case error.PERMISSION_DENIED:
-                    message = '⚠️ Location access denied. Please enable GPS.';
-                    break;
+                    message = '⚠️ Location access denied. Please enable GPS and reload.'; break;
                 case error.POSITION_UNAVAILABLE:
-                    message = '⚠️ Location information unavailable.';
-                    break;
+                    message = '⚠️ Location unavailable. Move to open area and retry.'; break;
                 case error.TIMEOUT:
-                    message = '⚠️ Location request timed out.';
-                    break;
+                    message = '⚠️ Location request timed out. Try again.'; break;
             }
             el.textContent = message;
-            el.className = 'location-status warning';
+            el.className = 'location-status error';
         },
-        { timeout: 10000, enableHighAccuracy: true }
+        { timeout: 15000, enableHighAccuracy: true, maximumAge: 0 }
     );
 })();
 
-// ================================================================
-// SELFIE CAPTURE
-// ================================================================
-let selfieFile = null;
-{% if settings.enable_face_verification %}
-document.getElementById('selfieInput').addEventListener('change', function (e) {
-    if (e.target.files && e.target.files[0]) {
-        selfieFile = e.target.files[0];
-        const preview = document.getElementById('selfiePreview');
-        const img = document.getElementById('selfieImg');
-        const reader = new FileReader();
-        reader.onload = function (ev) {
-            img.src = ev.target.result;
-            preview.classList.add('show');
-        };
-        reader.readAsDataURL(selfieFile);
+// ====================================================================
+// QR PARSER
+// ====================================================================
+function parseQR(text) {
+    try {
+        const url = new URL(text);
+        const session_id = url.searchParams.get('session_id');
+        const t = url.searchParams.get('t');
+        const h = url.searchParams.get('h');
+        if (session_id) return { session_id, qr_timestamp: t, qr_hash: h, raw: text };
+    } catch (e) { /* not a URL */ }
+    if (text.includes('|')) {
+        const parts = text.split('|');
+        return { session_id: parts[0], qr_timestamp: null, qr_hash: null, raw: text };
     }
-});
-{% endif %}
+    return { session_id: text, qr_timestamp: null, qr_hash: null, raw: text };
+}
 
-// ================================================================
-// QR SCANNER
-// ================================================================
-let scanner = null;
-let isProcessing = false;
+// ====================================================================
+// OFFLINE QUEUE
+// ====================================================================
+function loadQueue() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch (e) { return []; }
+}
+function saveQueue(q) { localStorage.setItem(STORAGE_KEY, JSON.stringify(q)); }
 
+function enqueueScan(payload) {
+    const queue = loadQueue();
+    queue.push({ ...payload, status: 'pending', queued_at: new Date().toISOString() });
+    saveQueue(queue);
+    renderQueue();
+    showScanStatus('📶 Saved offline — will sync when online', 'warning');
+}
+
+async function syncQueue() {
+    const queue = loadQueue();
+    if (queue.length === 0) { showScanStatus('Queue is empty.', 'warning'); return; }
+    showScanStatus('🔄 Syncing offline queue...', 'warning');
+
+    let changed = false;
+    for (const item of queue) {
+        if (item.status !== 'pending') continue;
+        try {
+            const resp = await fetch('/mark/offline', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: item.session_id,
+                    qr_timestamp: item.qr_timestamp,
+                    qr_hash: item.qr_hash,
+                    lat: item.lat, lng: item.lng, accuracy_m: item.accuracy_m,
+                    scanned_at: item.queued_at,
+                }),
+                credentials: 'same-origin'
+            });
+            const data = await resp.json();
+            if (data.ok) { item.status = 'synced'; }
+            else { item.status = 'rejected'; item.error = data.error || 'Rejected'; }
+        } catch (e) {
+            // network still down — retry later
+            item.status = 'pending';
+            continue;
+        }
+        changed = true;
+    }
+    if (changed) saveQueue(queue);
+    renderQueue();
+
+    const pending = queue.filter(q => q.status === 'pending').length;
+    if (pending === 0) {
+        showScanStatus('✅ All queued scans synced.', 'success');
+    } else {
+        showScanStatus(`${pending} still pending. Will retry.`, 'warning');
+    }
+}
+
+function clearQueue() {
+    if (!confirm('Clear all offline scans? This cannot be undone.')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    renderQueue();
+}
+
+function renderQueue() {
+    const queue = loadQueue();
+    const card = document.getElementById('queueCard');
+    const list = document.getElementById('queueList');
+    if (queue.length === 0) { card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    list.innerHTML = '';
+    queue.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'queue-item';
+        div.innerHTML = `
+            <div>
+                <strong>${item.session_id || '?'}</strong>
+                <div class="qi-meta">${new Date(item.queued_at).toLocaleString()}</div>
+                ${item.error ? `<div class="qi-meta" style="color:var(--danger)">${item.error}</div>` : ''}
+            </div>
+            <span class="queue-status ${item.status}">${item.status}</span>
+        `;
+        list.appendChild(div);
+    });
+}
+
+// ====================================================================
+// SCAN HANDLER
+// ====================================================================
 function showScanStatus(message, type) {
     const el = document.getElementById('scanStatus');
     el.textContent = message;
@@ -168,86 +247,92 @@ function onScanSuccess(decodedText) {
     isProcessing = true;
     showScanStatus('⏳ Processing QR code...', 'warning');
 
+    const parsed = parseQR(decodedText);
+
+    // Build payload used both for online and offline paths
+    const payload = {
+        session_id: parsed.session_id,
+        qr_timestamp: parsed.qr_timestamp,
+        qr_hash: parsed.qr_hash,
+        lat: userLat, lng: userLng, accuracy_m: userAcc,
+    };
+
+    // Try online submit first
+    tryOnlineSubmit(payload, decodedText);
+}
+
+async function tryOnlineSubmit(payload, decodedText) {
+    if (!navigator.onLine) {
+        enqueueScan(payload);
+        resetScannerForNextScan();
+        return;
+    }
+
+    // Send multipart form (existing /mark behaviour + accuracy)
+    const fd = new FormData();
+    fd.append('qr_data', decodedText);
+    if (payload.lat !== null && payload.lat !== undefined) fd.append('lat', payload.lat);
+    if (payload.lng !== null && payload.lng !== undefined) fd.append('lng', payload.lng);
+    if (payload.accuracy_m !== null && payload.accuracy_m !== undefined) fd.append('accuracy', payload.accuracy_m);
+
     try {
-        // Build and submit form with all required data
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = '/mark';
-        form.enctype = 'multipart/form-data';
-
-        // qr_data
-        const qrInput = document.createElement('input');
-        qrInput.type = 'hidden';
-        qrInput.name = 'qr_data';
-        qrInput.value = decodedText;
-        form.appendChild(qrInput);
-
-        // lat/lng
-        if (userLat !== null) {
-            const latInput = document.createElement('input');
-            latInput.type = 'hidden';
-            latInput.name = 'lat';
-            latInput.value = userLat;
-            form.appendChild(latInput);
+        const resp = await fetch('/mark', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin',
+            redirect: 'follow'
+        });
+        if (!resp.ok) {
+            // Server responded but with error page — treat as rejected online
+            // Try to read text for feedback
+            const txt = await resp.text();
+            console.error('Mark failed with status', resp.status);
+            showScanStatus('❌ Could not mark attendance. Try again.', 'error');
+            isProcessing = false;
+            return;
         }
-        if (userLng !== null) {
-            const lngInput = document.createElement('input');
-            lngInput.type = 'hidden';
-            lngInput.name = 'lng';
-            lngInput.value = userLng;
-            form.appendChild(lngInput);
-        }
-
-        // selfie (if captured)
-        if (selfieFile) {
-            const selfieInput = document.createElement('input');
-            selfieInput.type = 'file';
-            selfieInput.name = 'selfie';
-            try {
-                const dt = new DataTransfer();
-                dt.items.add(selfieFile);
-                selfieInput.files = dt.files;
-                form.appendChild(selfieInput);
-            } catch (e) {
-                console.error('Could not attach selfie:', e);
-            }
-        }
-
-        document.body.appendChild(form);
-
-        showScanStatus('✅ Verifying attendance... Please wait.', 'success');
-
-        if (scanner) {
-            scanner.clear().catch(() => {});
-        }
-
-        setTimeout(function () { form.submit(); }, 500);
+        showScanStatus('✅ Attendance marked. Redirecting...', 'success');
+        setTimeout(() => { window.location.href = '/student_dashboard'; }, 800);
     } catch (e) {
-        console.error('Scan error:', e);
-        showScanStatus('❌ Error: ' + e.message, 'error');
-        isProcessing = false;
+        // Network error → queue
+        console.warn('Network error on mark:', e);
+        enqueueScan(payload);
+        resetScannerForNextScan();
     }
 }
 
+function resetScannerForNextScan() {
+    isProcessing = false;
+    setTimeout(() => {
+        const el = document.getElementById('scanStatus');
+        el.className = 'scan-status';
+    }, 4000);
+}
+
+// ====================================================================
+// SCANNER INIT
+// ====================================================================
 function initScanner() {
     try {
         scanner = new Html5QrcodeScanner('reader', {
-            fps: 10,
-            qrbox: { width: 250, height: 250 },
-            aspectRatio: 1.0
+            fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0
         });
         scanner.render(onScanSuccess);
         showScanStatus('📷 Camera ready. Scan the QR code.', 'warning');
     } catch (e) {
         console.error('Scanner init error:', e);
         document.getElementById('reader').innerHTML =
-            '<div class="alert alert-warning" style="padding:20px;">⚠️ Camera access denied. Please allow camera and refresh.</div>';
+            '<div class="alert alert-warning" style="padding:20px;">⚠️ Camera access denied. Allow camera and refresh.</div>';
     }
 }
 
-window.addEventListener('load', function () { setTimeout(initScanner, 800); });
+window.addEventListener('load', function () {
+    setTimeout(initScanner, 800);
+    renderQueue();
+});
+window.addEventListener('online', function () { syncQueue(); });
 window.addEventListener('beforeunload', function () {
-    if (scanner) { scanner.clear().catch(() => {}); scanner = null; }
+    if (scanner) { try { scanner.clear(); } catch (e) {} scanner = null; }
 });
 </script>
 {% endblock %}

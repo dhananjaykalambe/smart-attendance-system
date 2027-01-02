@@ -1,0 +1,81 @@
+<!-- templates/admin_api_keys.html -->
+{% extends "base.html" %}
+{% block title %}API Keys{% endblock %}
+{% block header %}🔑 API Keys — SDG 17{% endblock %}
+
+{% block extra_css %}
+<style>
+    .key-raw {
+        background: #0f172a; color: #67e8f9; padding: 14px 18px;
+        border-radius: var(--radius-md); font-family: 'Courier New', monospace;
+        font-size: 13px; word-break: break-all; margin: 10px 0;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if new_key %}
+<div class="card" style="border: 2px solid var(--success); background: var(--success-soft);">
+    <h2 style="color: var(--success-dark);">✅ New API Key — copy it NOW (shown once)</h2>
+    <div class="key-raw" id="newKeyBox">{{ new_key }}</div>
+    <button type="button" class="success" style="width:auto;"
+            onclick="navigator.clipboard.writeText(document.getElementById('newKeyBox').textContent).then(()=>alert('Copied!'))">
+        Copy to Clipboard
+    </button>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Create New API Key</h2>
+    <form method="POST" style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="create">
+        <input type="text" name="label" placeholder="Label (e.g. 'SIS integration')" style="flex: 1; min-width: 200px;">
+        <button type="submit" class="success" style="width: auto;">Create Key</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Existing API Keys</h2>
+    <div class="table-container">
+        <table style="width: 100%">
+            <thead>
+                <tr><th>Label</th><th>Key ID</th><th>Created</th><th>Last Used</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+                {% for k in keys %}
+                <tr>
+                    <td>{{ k.label }}</td>
+                    <td><code>{{ k.key_id }}</code></td>
+                    <td>{{ k.created_at.strftime('%d %b %Y') if k.created_at else 'N/A' }}</td>
+                    <td>{{ k.last_used.strftime('%d %b %Y %H:%M') if k.last_used else '—' }}</td>
+                    <td>
+                        {% if k.revoked %}<span class="badge badge-danger">Revoked</span>
+                        {% else %}<span class="badge badge-success">Active</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if not k.revoked %}
+                        <form method="POST" style="display:inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="action" value="revoke">
+                            <input type="hidden" name="key_id" value="{{ k.key_id }}">
+                            <button type="submit" class="btn-small danger"
+                                    onclick="return confirm('Revoke this key? This cannot be undone.')">Revoke</button>
+                        </form>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" style="text-align:center;">No API keys yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2>How to Use</h2>
+    <div class="api-endpoint"><span class="method get">GET</span> /api/v1/sessions</div>
+    <p style="font-size: 13px; color: var(--text-secondary);">Send header: <code>X-API-Key: sa_...</code></p>
+</div>
+{% endblock %}

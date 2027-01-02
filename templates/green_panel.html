@@ -1,14 +1,9 @@
 <!-- templates/green_panel.html -->
 {% extends "base.html" %}
-{% block title %}Green IT{% endblock %}
-{% block header %}🌱 Green IT Metrics — SDG 7 & 12{% endblock %}
+{% block title %}Green Panel{% endblock %}
+{% block header %}🌱 Green Panel{% endblock %}
 
 {% block content %}
-<div class="alert alert-info">
-    🌍 <strong>SDG 7 (Affordable & Clean Energy)</strong> + <strong>SDG 12 (Responsible Consumption)</strong>:
-    This panel shows efficiency metrics that reduce server energy usage.
-</div>
-
 <div class="stats-grid-4">
     <div class="green-metric-card">
         <div class="metric-label">Cache Hit Ratio</div>
@@ -28,8 +23,46 @@
     <div class="green-metric-card">
         <div class="metric-label">Est. Energy Saved</div>
         <div class="metric-value">{{ metrics.estimated_wh_saved }} Wh</div>
-        <div class="metric-sub">{{ metrics.estimated_kwh_saved }} kWh • {{ metrics.estimated_db_calls_saved }} DB calls avoided</div>
+        <div class="metric-sub">{{ metrics.estimated_kwh_saved }} kWh</div>
     </div>
+</div>
+
+<div class="card">
+    <h2>📄 Paper &amp; Carbon Savings (estimates)</h2>
+    <div class="stats-grid-4">
+        <div class="green-metric-card">
+            <div class="metric-label">Paper Sheets Saved</div>
+            <div class="metric-value">{{ metrics.sheets_saved }}</div>
+            <div class="metric-sub">{{ metrics.records_considered }} records · {{ metrics.sessions_considered }} sessions</div>
+        </div>
+        <div class="green-metric-card">
+            <div class="metric-label">CO₂e Saved (kg)</div>
+            <div class="metric-value">{{ metrics.co2e_saved_kg }}</div>
+            <div class="metric-sub">{{ metrics.co2e_saved_g }} g</div>
+        </div>
+    </div>
+    <p style="color: var(--text-muted); font-size: 12px; margin-top: 10px;">
+        <strong>Estimates.</strong> {{ metrics.note }}
+        Current formula: <strong>{{ metrics.sheets_per_30 }} sheet(s) per 30 records per session</strong>,
+        <strong>{{ metrics.co2e_per_sheet_g }} g CO₂e per sheet</strong>.
+    </p>
+
+    <form method="POST" action="/admin/green/savings" style="margin-top: 16px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-row">
+            <div class="form-group">
+                <label>Sheets per 30 records (per session)</label>
+                <input type="number" step="0.1" min="0" name="paper_sheets_per_30"
+                       value="{{ metrics.sheets_per_30 }}" required>
+            </div>
+            <div class="form-group">
+                <label>CO₂e per sheet (grams)</label>
+                <input type="number" step="0.1" min="0" name="co2e_per_sheet_g"
+                       value="{{ metrics.co2e_per_sheet_g }}" required>
+            </div>
+        </div>
+        <button type="submit" class="success" style="width: auto;">Save estimate parameters</button>
+    </form>
 </div>
 
 <div class="card">
@@ -41,14 +74,5 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="success" style="width: auto;">🗑️ Clean Old QR Files</button>
     </form>
-</div>
-
-<div class="card">
-    <h2>ℹ️ How This Maps to SDGs</h2>
-    <ul style="color: var(--text-secondary); line-height: 2; padding-left: 20px;">
-        <li><strong>SDG 7 — Clean Energy:</strong> Cache hits avoid DB round-trips → less cloud compute → less energy.</li>
-        <li><strong>SDG 12 — Responsible Consumption:</strong> Auto-cleanup prevents storage bloat. Digital-first = no paper.</li>
-        <li><strong>How it's measured:</strong> Each DB round-trip ≈ 0.05 Wh (rough estimate). Real numbers vary by cloud provider.</li>
-    </ul>
 </div>
 {% endblock %}

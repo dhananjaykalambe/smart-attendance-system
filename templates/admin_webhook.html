@@ -47,14 +47,19 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="form-group">
-            <label>Webhook URL</label>
-            <input type="url" name="webhook_url"
-                   value="{{ settings.get('webhook_url', '') }}"
-                   placeholder="https://your-erp.example.com/webhook">
-            <small style="color: var(--text-muted); font-size: 11.5px;">
-                Must be a public HTTPS endpoint. POSTed to on session end.
-            </small>
-        </div>
+    <label>Webhook signing secret (HMAC-SHA256)</label>
+    <input type="text" name="webhook_secret"
+           value="{{ settings.get('webhook_secret', '') }}"
+           placeholder="Leave empty to skip signing">
+    <small style="color:var(--text-muted); font-size:11.5px;">
+        Sent as <code>X-Webhook-Signature</code> header.
+    </small>
+</div>
+<div class="form-group">
+    <label>Fire "low_attendance" event when student % below</label>
+    <input type="number" name="webhook_low_attendance_threshold" min="1" max="100"
+           value="{{ settings.get('webhook_low_attendance_threshold', 75) }}" required>
+</div>
 
         <div class="checkbox-group">
             <input type="checkbox" name="webhook_enabled" id="webhookEnabled"

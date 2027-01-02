@@ -1,13 +1,39 @@
 <!-- templates/geofence_settings.html -->
 {% extends "base.html" %}
 {% block title %}Geo-fencing{% endblock %}
-{% block header %}📍 Geo-fencing — Smart Campus{% endblock %}
+{% block header %}📍 Geo-fencing — Multi-Zone{% endblock %}
+
+{% block extra_css %}
+<style>
+    .zone-row {
+        display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto;
+        gap: 8px; margin-bottom: 8px; align-items: center;
+    }
+    .zone-row input { margin: 0; }
+    .zone-row .remove-zone {
+        padding: 8px 12px; font-size: 12px; background: var(--danger);
+        color: #fff; border: none; border-radius: 6px; cursor: pointer;
+        width: auto;
+    }
+    .zone-add-btn {
+        padding: 8px 16px; font-size: 12px; background: var(--info);
+        color: #fff; border: none; border-radius: 6px; cursor: pointer;
+        width: auto; margin-bottom: 12px;
+    }
+    @media (max-width: 768px) {
+        .zone-row { grid-template-columns: 1fr 1fr; }
+        .zone-row .remove-zone { grid-column: 1/-1; }
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="alert alert-info">
-    🎯 <strong>SDG 9 (Infrastructure) + SDG 11 (Sustainable Cities):</strong>
-    Students can only mark attendance when physically inside the classroom.
-    Prevents remote proxy attendance.
+    🎯 <strong>Multi-zone geo-fencing:</strong> add one row per allowed zone
+    (e.g., Classroom A, Lab B, Examination Hall C). Students can mark attendance
+    if they are inside <strong>any</strong> one of these zones.
+    The check pads the allowed radius with the browser's reported GPS accuracy
+    to prevent false negatives.
 </div>
 
 {% if message %}
@@ -15,36 +41,19 @@
 {% endif %}
 
 <div class="card">
-    <h2>Classroom GPS Configuration</h2>
-    <form method="POST">
+    <h2>Allowed Zones</h2>
+    <form method="POST" id="geofenceForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-        <div class="form-row">
-            <div class="form-group">
-                <label>Classroom Latitude</label>
-                <input type="number" step="0.0001" name="classroom_lat"
-                       value="{{ settings.classroom_lat }}" required>
-            </div>
-            <div class="form-group">
-                <label>Classroom Longitude</label>
-                <input type="number" step="0.0001" name="classroom_lng"
-                       value="{{ settings.classroom_lng }}" required>
-            </div>
-        </div>
+        <div id="zonesContainer"></div>
+        <button type="button" class="zone-add-btn" onclick="addZone()">+ Add Zone</button>
 
-        <div class="form-group">
-            <label>Allowed Radius (meters)</label>
-            <input type="number" name="classroom_radius_m"
-                   value="{{ settings.classroom_radius_m }}" min="10" max="500" required>
-            <small style="color:var(--text-muted); font-size:12px;">Typical: 50-100 m for a classroom</small>
-        </div>
-
-        <div class="form-group">
+        <div class="form-group" style="margin-top: 12px;">
             <label style="display:flex; align-items:center; gap:8px;">
                 <input type="checkbox" name="enable_geofencing"
                        {% if settings.enable_geofencing %}checked{% endif %}
                        style="width:18px; height:18px; margin:0;">
-                Enable Geo-fencing (students must be in radius)
+                Enable Geo-fencing (students must be inside at least one zone)
             </label>
         </div>
 
@@ -52,8 +61,43 @@
     </form>
 
     <div class="geofence-info">
-        📍 Tip: Stand in your classroom, open Google Maps, long-press your exact location → copy the coordinates.
-        Set radius to ~80 m for a typical room.
+        📍 <strong>Tip:</strong> Stand in your classroom, open Google Maps,
+        long-press your exact location → copy the coordinates.
+        A sensible radius is <strong>150 m</strong> for a normal classroom —
+        the browser GPS adds its own accuracy cushion on top.
     </div>
 </div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Serialize existing zones from Jinja
+const existingZones = {{ settings.get('geofence_zones', []) | tojson }};
+
+function addZone(name='', lat='', lng='', rad=150) {
+    const container = document.getElementById('zonesContainer');
+    const div = document.createElement('div');
+    div.className = 'zone-row';
+    div.innerHTML = `
+        <input type="text" name="zone_name" placeholder="Zone name" value="${name}">
+        <input type="number" step="0.0001" name="zone_lat" placeholder="Latitude" value="${lat}">
+        <input type="number" step="0.0001" name="zone_lng" placeholder="Longitude" value="${lng}">
+        <input type="number" step="1" min="1" name="zone_radius" placeholder="Radius (m)" value="${rad}">
+        <button type="button" class="remove-zone" onclick="this.parentElement.remove()">✕</button>
+    `;
+    container.appendChild(div);
+}
+
+// Load existing zones
+if (existingZones && existingZones.length > 0) {
+    existingZones.forEach(z => addZone(z.name || '', z.lat || '', z.lng || '', z.radius_m || 150));
+} else if ({{ settings.get('classroom_lat') }} && {{ settings.get('classroom_lng') }}) {
+    // Fallback: show single legacy zone
+    addZone({{ (settings.get('classroom_name') or 'Classroom') | tojson }},
+            {{ settings.get('classroom_lat') }},
+            {{ settings.get('classroom_lng') }},
+            {{ settings.get('classroom_radius_m', 150) }});
+}
+</script>
 {% endblock %}
